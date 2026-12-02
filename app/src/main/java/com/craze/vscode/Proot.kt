@@ -26,6 +26,7 @@ object Proot {
         cmd.addAll(listOf("/bin/bash", script))
         val pb = ProcessBuilder(cmd).redirectErrorStream(true)
         pb.environment().apply {
+            put("LD_LIBRARY_PATH", lib)
             put("PROOT_TMP_DIR", c.cacheDir.path)
             put("PROOT_LOADER", "$lib/libproot-loader.so")
             put("PROOT_NO_SECCOMP", "1")

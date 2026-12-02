@@ -1,23 +1,44 @@
 #!/usr/bin/env bash
-# Downloads an aarch64 proot + loader and installs them as libproot.so / libproot-loader.so
-# (Android only lets apps execute binaries shipped in the native lib dir).
+# Takes aarch64 proot, its loader and libtalloc from the official Termux package repo and installs them
+# as libproot.so / libproot-loader.so / libtalloc.so (Android only runs binaries from the native lib dir).
 set -euo pipefail
 JNI=app/src/main/jniLibs/arm64-v8a
-mkdir -p "$JNI"
+BASE=https://packages.termux.dev/apt/termux-main
 tmp=$(mktemp -d)
-auth=()
-if [ -n "${GITHUB_TOKEN:-}" ]; then auth=(-H "Authorization: Bearer $GITHUB_TOKEN"); fi
-api=https://api.github.com/repos/green-green-avk/build-proot-android/releases/latest
-url=$(curl -fsSL "${auth[@]}" "$api" | jq -r '.assets[].browser_download_url' | grep -i 'aarch64' | head -n1 || true)
-if [ -z "$url" ]; then echo 'No aarch64 proot asset found in the release'; exit 1; fi
-echo "Downloading $url"
-curl -fsSL "$url" -o "$tmp/pkg"
-mkdir -p "$tmp/x"
-tar -xf "$tmp/pkg" -C "$tmp/x" 2>/dev/null || unzip -q "$tmp/pkg" -d "$tmp/x"
-proot=$(find "$tmp/x" -type f -name proot | head -n1)
-loader=$(find "$tmp/x" -type f -name 'loader*' ! -name '*32*' | head -n1)
-if [ -z "$proot" ] || [ -z "$loader" ]; then echo 'proot or loader not found in archive:'; find "$tmp/x" -type f; exit 1; fi
+mkdir -p "$JNI"
+
+curl -fsSL "$BASE/dists/stable/main/binary-aarch64/Packages" -o "$tmp/Packages"
+
+getdeb() {
+  awk -v p="$1" 'BEGIN{RS="";FS="\n"} {n="";f="";for(i=1;i<=NF;i++){if($i~/^Package: /)n=substr($i,10);if($i~/^Filename: /)f=substr($i,11)} if(n==p){print f;exit}}' "$tmp/Packages"
+}
+
+for pkg in proot libtalloc; do
+  f=$(getdeb "$pkg")
+  if [ -z "$f" ]; then echo "Package $pkg not found in Termux repo"; exit 1; fi
+  echo "Downloading $pkg: $f"
+  curl -fsSL "$BASE/$f" -o "$tmp/$pkg.deb"
+  dpkg-deb -x "$tmp/$pkg.deb" "$tmp/$pkg"
+done
+
+proot=$(find "$tmp/proot" -type f -name proot | head -n1)
+loader=$(find "$tmp/proot" -type f -name loader | head -n1)
+talloc=$(find "$tmp/libtalloc" -type f -name 'libtalloc.so*' | head -n1)
+if [ -z "$proot" ] || [ -z "$loader" ] || [ -z "$talloc" ]; then
+  echo 'Missing files in Termux packages:'; find "$tmp/proot" "$tmp/libtalloc" -type f; exit 1
+fi
+
 cp "$proot" "$JNI/libproot.so"
 cp "$loader" "$JNI/libproot-loader.so"
+cp "$talloc" "$JNI/libtalloc.so"
 chmod 755 "$JNI"/*.so
+
+# Re-link so the dynamic linker finds libtalloc.so next to libproot.so instead of the Termux prefix.
+patchelf --remove-rpath "$JNI/libproot.so" || true
+need=$(patchelf --print-needed "$JNI/libproot.so" | grep talloc || true)
+if [ -n "$need" ]; then patchelf --replace-needed "$need" libtalloc.so "$JNI/libproot.so"; fi
+patchelf --set-soname libtalloc.so "$JNI/libtalloc.so"
+
+echo '--- libproot.so needs:'
+patchelf --print-needed "$JNI/libproot.so"
 file "$JNI"/*.so || true
