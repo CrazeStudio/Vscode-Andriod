@@ -26,11 +26,14 @@ import android.widget.ScrollView
 import android.widget.TextView
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.Locale
 
 class MainActivity : Activity() {
     private val bg = Color.parseColor("#1e1e1e")
     private val card = Color.parseColor("#252526")
     private val blue = Color.parseColor("#007ACC")
+    private val green = Color.parseColor("#89D185")
+    private val red = Color.parseColor("#F48771")
 
     private lateinit var web: WebView
     private lateinit var holder: FrameLayout
@@ -50,6 +53,29 @@ class MainActivity : Activity() {
     private fun prefs() = getSharedPreferences("s", Context.MODE_PRIVATE)
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
     private fun rounded(color: Int, r: Int) = GradientDrawable().apply { setColor(color); cornerRadius = dp(r).toFloat() }
+
+    private fun chip(value: String, label: String, valueColor: Int = Color.WHITE): LinearLayout {
+        val v = TextView(this).apply {
+            text = value
+            setTextColor(valueColor)
+            textSize = 14f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+        }
+        val l = TextView(this).apply {
+            text = label
+            setTextColor(Color.parseColor("#888888"))
+            textSize = 11f
+            gravity = Gravity.CENTER
+        }
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = rounded(card, 10)
+            setPadding(dp(4), dp(8), dp(4), dp(8))
+            addView(v)
+            addView(l)
+        }
+    }
 
     /** Exposed to phone.html as window.Android */
     inner class Bridge {
@@ -119,11 +145,32 @@ class MainActivity : Activity() {
             textSize = 12f
             gravity = Gravity.END
         }
+
+        // requirements: time, download size, storage needed, free space on this phone
+        val freeGb = filesDir.usableSpace / 1_000_000_000.0
+        val enough = freeGb >= 2.5
+        val chips = listOf(
+            chip("~15 min", "Time"),
+            chip("~450 MB", "Download"),
+            chip("~2 GB", "Storage"),
+            chip(String.format(Locale.US, "%.1f GB", freeGb), "Free now", if (enough) green else red)
+        )
+        val infoRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        chips.forEachIndexed { i, c ->
+            infoRow.addView(c, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                if (i < chips.size - 1) marginEnd = dp(6)
+            })
+        }
+
         logView = TextView(this).apply {
             setTextColor(Color.parseColor("#9DA5B4"))
             textSize = 11f
             typeface = Typeface.MONOSPACE
             setTextIsSelectable(true)
+            if (!enough) {
+                text = "Low storage: about 2.5 GB free is recommended, you have " +
+                    String.format(Locale.US, "%.1f", freeGb) + " GB.\n"
+            }
         }
         logScroll = ScrollView(this).apply {
             background = rounded(card, 10)
@@ -145,7 +192,7 @@ class MainActivity : Activity() {
             }
         }
         val footer = TextView(this).apply {
-            text = "First launch only - about 2 GB - keep the app open"
+            text = "One-time setup. Use Wi-Fi and keep the app open. Figures are estimates."
             setTextColor(Color.parseColor("#777777"))
             textSize = 11f
             gravity = Gravity.CENTER
@@ -160,6 +207,7 @@ class MainActivity : Activity() {
             addView(stepText, LinearLayout.LayoutParams(match, wrap).apply { topMargin = dp(8) })
             addView(bar, LinearLayout.LayoutParams(match, dp(8)).apply { topMargin = dp(14) })
             addView(percentText, LinearLayout.LayoutParams(match, wrap).apply { topMargin = dp(4) })
+            addView(infoRow, LinearLayout.LayoutParams(match, wrap).apply { topMargin = dp(10) })
             addView(logScroll, LinearLayout.LayoutParams(match, 0, 1f).apply { topMargin = dp(12) })
             addView(retry, LinearLayout.LayoutParams(match, dp(46)).apply { topMargin = dp(12) })
             addView(footer, LinearLayout.LayoutParams(match, wrap).apply { topMargin = dp(10) })
@@ -233,7 +281,7 @@ class MainActivity : Activity() {
 
     private fun showError(msg: String) = runOnUiThread {
         stepText.text = "Setup stopped"
-        stepText.setTextColor(Color.parseColor("#F48771"))
+        stepText.setTextColor(red)
         logView.append(msg + "\n")
         logScroll.post { logScroll.fullScroll(View.FOCUS_DOWN) }
         retry.visibility = View.VISIBLE
