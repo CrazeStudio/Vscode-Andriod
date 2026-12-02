@@ -1,6 +1,6 @@
 <!doctype html>
 <html><head><meta charset='utf-8'>
-<title>VS Code</title>
+<title>VSCodium</title>
 <script>
 // Make 1 CSS px == 1 physical screen px (x quality) so the remote desktop is rendered pixel-perfect, not upscaled.
 (function () {
@@ -111,8 +111,8 @@ body.nobar #toast{bottom:calc(20*var(--u))}
 <div id='msg'>
   <div class='badge'>&lt;/&gt;</div>
   <div class='spin'></div>
-  <div id='mt'>Connecting to VS Code...</div>
-  <div id='mb'><button id='rc'>Reconnect</button><button id='rs'>Restart VS Code</button></div>
+  <div id='mt'>Connecting to VSCodium...</div>
+  <div id='mb'><button id='rc'>Reconnect</button><button id='rs'>Restart VSCodium</button></div>
 </div>
 <div id='toast'></div>
 <button id='tab'><svg class='ic'><use href='#i-u'/></svg></button>
@@ -140,8 +140,8 @@ body.nobar #toast{bottom:calc(20*var(--u))}
   <div class='seg' id='segUi'></div>
   <div class='lbl'>Quality</div>
   <div class='seg' id='segQ'></div>
-  <div class='hint'>Use Open Folder to choose a project. Phone shared storage is /sdcard. Interface size and quality restart VS Code; Balanced and Fast run smoother on weaker phones but look softer.</div>
-  <button class='wide' id='brs'>Restart VS Code</button>
+  <div class='hint'>Use Open Folder to choose a project. Phone shared storage is /sdcard. Interface size and quality restart VSCodium; Balanced and Fast run smoother on weaker phones but look softer.</div>
+  <button class='wide' id='brs'>Restart VSCodium</button>
 </div>
 
 <div id='bar'>
@@ -219,8 +219,8 @@ function connect() {
   rfb.addEventListener('clipboard', (e) => { if (A && A.setClipboard) A.setClipboard(e.detail.text); });
 }
 connect();
-$('rc').onclick = () => { ever = false; showMsg('Connecting to VS Code...', false); connect(); };
-const restartApp = () => { sheet(false); showMsg('Restarting VS Code...', false); if (A) { A.restart(); } else { location.reload(); } };
+$('rc').onclick = () => { ever = false; showMsg('Connecting to VSCodium...', false); connect(); };
+const restartApp = () => { sheet(false); showMsg('Restarting VSCodium...', false); if (A) { A.restart(); } else { location.reload(); } };
 $('rs').onclick = restartApp;
 $('brs').onclick = restartApp;
 

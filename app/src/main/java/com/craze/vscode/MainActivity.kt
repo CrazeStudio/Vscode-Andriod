@@ -153,7 +153,7 @@ class MainActivity : Activity() {
             background = rounded(blue, 18)
         }
         val title = TextView(this).apply {
-            text = "VS Code"
+            text = "CrazeStudio Codium"
             setTextColor(Color.WHITE)
             textSize = 22f
             typeface = Typeface.DEFAULT_BOLD
@@ -350,13 +350,17 @@ class MainActivity : Activity() {
             s.startsWith("First-time setup") -> stage("Preparing installer", 33f, 35f)
             s.startsWith("== apt update") -> stage("Updating package lists", 36f, 44f)
             s.startsWith("== base packages") -> stage("Installing desktop components", 45f, 74f)
-            s.startsWith("== VS Code") -> stage("Installing VS Code", 75f, 94f)
-            s.startsWith("== setup complete") -> stage("Starting VS Code", 96f, 99f)
+            s.startsWith("== VSCodium") -> stage("Installing VSCodium", 75f, 94f)
+            s.startsWith("== setup complete") -> stage("Starting VSCodium", 96f, 99f)
         }
         val t = s.trim()
         val dl = if (t.endsWith("%")) t.dropLast(1).toIntOrNull() else null
+        val codiumDl = Regex("^VSCodium download: (\\d+)%$").matchEntire(t)?.groupValues?.get(1)?.toIntOrNull()
         runOnUiThread {
-            if (dl != null) {
+            if (codiumDl != null) {
+                cur = 75f + codiumDl * 0.19f
+                setPct(cur)
+            } else if (dl != null) {
                 setPct(1f + dl * 0.24f)
                 return@runOnUiThread
             }
@@ -390,7 +394,7 @@ class MainActivity : Activity() {
     }
 
     private fun runSetup() {
-        log("First-time setup: installing VS Code (10-20 min, needs internet)...")
+        log("First-time setup: installing VSCodium (10-20 min, needs internet)...")
         val p = Proot.builder(this, "/opt/setup.sh").start()
         p.inputStream.bufferedReader().forEachLine { log(it) }
         val rc = p.waitFor()
@@ -409,7 +413,7 @@ class MainActivity : Activity() {
     } catch (e: Exception) { false }
 
     private fun waitServer() {
-        stage("Starting VS Code", 96f, 99f)
+        stage("Starting VSCodium", 96f, 99f)
         repeat(180) {
             if (isUp()) {
                 runOnUiThread {

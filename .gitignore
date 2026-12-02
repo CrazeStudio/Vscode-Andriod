@@ -5,3 +5,4 @@ local.properties
 .idea/
 app/src/main/jniLibs/
 app/src/main/assets/rootfs_url.txt
+app/src/main/assets/rootfs_sha256.txt

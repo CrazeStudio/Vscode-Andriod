@@ -22,11 +22,11 @@ class VsCodeService : Service() {
             this, 0, Intent(this, VsCodeService::class.java).setAction("stop"), PendingIntent.FLAG_IMMUTABLE
         )
         getSystemService(NotificationManager::class.java)
-            .createNotificationChannel(NotificationChannel("vsc", "VS Code", NotificationManager.IMPORTANCE_LOW))
+            .createNotificationChannel(NotificationChannel("vsc", "VSCodium", NotificationManager.IMPORTANCE_LOW))
         startForeground(
             1,
             Notification.Builder(this, "vsc")
-                .setContentTitle("VS Code is running")
+                .setContentTitle("VSCodium is running")
                 .setSmallIcon(android.R.drawable.ic_menu_edit)
                 .addAction(Notification.Action.Builder(android.R.drawable.ic_delete, "Stop", stop).build())
                 .build()
@@ -37,7 +37,7 @@ class VsCodeService : Service() {
 
     private fun startServer() {
         val p = getSharedPreferences("s", Context.MODE_PRIVATE)
-        // VS Code UI scale = user UI size x screen density x render quality, so text is crisp and a sensible size.
+        // VSCodium UI scale = user UI size x screen density x render quality, so text is crisp and a sensible size.
         val scale = p.getFloat("ui", 0.8f) * resources.displayMetrics.density * p.getFloat("q", 1.0f)
         val log = File(filesDir, "server.log").apply { writeText("") }
         val pr = Proot.builder(this, "/opt/start.sh", mapOf("SCALE" to String.format(Locale.US, "%.3f", scale))).start()

@@ -1,7 +1,13 @@
 #!/bin/bash
-# Setup / update inside the Ubuntu arm64 rootfs (runs under proot). Safe to run again.
-set -e
+# Configure the existing Ubuntu ARM64 rootfs and install official VSCodium. Safe to retry.
+set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive HOME=/root LANG=C.UTF-8
+
+arch="$(dpkg --print-architecture)"
+if [[ "$arch" != "arm64" ]]; then
+  echo "ERROR: This app requires the Ubuntu ARM64 rootfs; detected dpkg architecture '$arch'. Refusing to download an editor package."
+  exit 1
+fi
 
 echo 'APT::Sandbox::User "root";' > /etc/apt/apt.conf.d/99android
 echo 'Acquire::Retries "3";' >> /etc/apt/apt.conf.d/99android
@@ -14,18 +20,28 @@ echo '== apt update'
 apt-get update
 
 echo '== base packages'
-apt-get install -y --no-install-recommends ca-certificates wget curl procps dbus-x11 tigervnc-standalone-server novnc websockify openbox x11-xkb-utils xkb-data fonts-dejavu-core fonts-noto-color-emoji git openssh-client nano
+apt-get install -y --no-install-recommends ca-certificates wget curl python3-minimal procps dbus-x11 tigervnc-standalone-server novnc websockify openbox x11-xkb-utils xkb-data fonts-dejavu-core fonts-noto-color-emoji git openssh-client nano
 apt-get install -y --no-install-recommends tigervnc-tools || echo 'tigervnc-tools not available (clipboard sync may be limited)'
 
-echo '== VS Code (official linux-arm64 .deb)'
-if [ ! -x /usr/share/code/code ]; then
-  wget -nv -O /tmp/code.deb 'https://update.code.visualstudio.com/latest/linux-deb-arm64/stable'
-  echo 'code code/add-microsoft-repo boolean false' | debconf-set-selections || true
-  apt-get install -y /tmp/code.deb
-  rm -f /tmp/code.deb
+echo '== VSCodium (official linux-arm64 .deb)'
+codium_deb=/tmp/codium-arm64.deb
+rm -f "$codium_deb" "$codium_deb.part"
+python3 /opt/vscodium-install.py "$codium_deb"
+# Let apt resolve dependencies from the Ubuntu repositories after package integrity is verified.
+apt-get install -y "$codium_deb"
+test "$(dpkg --print-architecture)" = arm64
+test "$(dpkg-query -W -f='${Package}' codium)" = codium
+command -v codium >/dev/null
+codium --version
+rm -f "$codium_deb"
+
+# Existing installations may contain Microsoft VS Code. Remove only after Codium is installed and verified.
+if dpkg-query -W -f='${Status}' code 2>/dev/null | grep -q 'install ok installed'; then
+  apt-get purge -y code
 fi
 
 mkdir -p /root/.config/openbox
 cp /opt/rc.xml /root/.config/openbox/rc.xml
-echo 2 > /opt/.vscode_ready
+# Keep the setup marker last so interrupted downloads/installs are retried on next launch.
+echo 3 > /opt/.codium_ready
 echo '== setup complete'
