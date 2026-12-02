@@ -398,7 +398,9 @@ class MainActivity : Activity() {
         val p = Proot.builder(this, "/opt/setup.sh").start()
         p.inputStream.bufferedReader().forEachLine { log(it) }
         val rc = p.waitFor()
-        check(Installer.ready(this)) { "Setup did not finish (exit $rc). Check your connection, then tap Retry." }
+        check(rc == 0 && Installer.ready(this)) {
+            "Setup did not finish (exit $rc). Review the setup log above, then tap Retry."
+        }
     }
 
     private fun startServer() {

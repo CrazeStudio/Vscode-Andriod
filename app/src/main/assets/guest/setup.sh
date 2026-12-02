@@ -32,7 +32,11 @@ apt-get install -y "$codium_deb"
 test "$(dpkg --print-architecture)" = arm64
 test "$(dpkg-query -W -f='${Package}' codium)" = codium
 command -v codium >/dev/null
-codium --version
+setup_user_data="$(mktemp -d /tmp/codium-setup.XXXXXX)"
+trap 'rm -rf "$setup_user_data"' EXIT
+codium --no-sandbox --user-data-dir="$setup_user_data" --version
+rm -rf "$setup_user_data"
+trap - EXIT
 rm -f "$codium_deb"
 
 # Existing installations may contain Microsoft VS Code. Remove only after Codium is installed and verified.
