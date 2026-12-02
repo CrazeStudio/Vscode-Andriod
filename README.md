@@ -20,7 +20,8 @@ The app downloads the Ubuntu rootfs and installs VS Code (about 10 to 20 minutes
 ## Phone tips
 - Landscape + a Bluetooth keyboard works best; the bottom bar gives Esc, Tab, Ctrl, Alt, Shift, arrows and common VS Code shortcuts.
 - `Scale` changes the VS Code UI scale (0.6 to 3.0). Default 1.0.
-- Shared storage is available inside VS Code at `/sdcard`.
+- Use the phone toolbar's **Open Folder** action (VS Code's `Ctrl+K`, then `Ctrl+O`) to open a project.
+- Shared phone storage is mounted inside VS Code at `/sdcard` (grant storage access when Android asks).
 - Logs: app files dir `server.log`.
 
 ## Notes

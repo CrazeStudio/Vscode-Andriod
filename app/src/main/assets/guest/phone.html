@@ -16,9 +16,15 @@
     var v = vp();
     var m = document.querySelector('meta[name=viewport]');
     if (!m) { m = document.createElement('meta'); m.name = 'viewport'; document.head.appendChild(m); }
-    m.content = A ? v.c : 'width=device-width,initial-scale=1';
-    document.documentElement.style.setProperty('--u', (A ? v.u : 1) + 'px');
+    var content = A ? v.c : 'width=device-width,initial-scale=1';
+    if (m.content !== content) m.content = content;
+    var unit = (A ? v.u : 1) + 'px';
+    if (document.documentElement.style.getPropertyValue('--u') !== unit) {
+      document.documentElement.style.setProperty('--u', unit);
+    }
   };
+  window.addEventListener('resize', function () { requestAnimationFrame(window.applyViewport); });
+  window.addEventListener('orientationchange', function () { setTimeout(window.applyViewport, 100); });
   window.applyViewport();
 })();
 </script>
@@ -114,7 +120,8 @@ body.nobar #toast{bottom:calc(20*var(--u))}
 <div id='back'></div>
 <div id='sheet'>
   <div class='grid'>
-    <button data-c='ctrl+p'><svg class='ic'><use href='#i-open'/></svg><span>Open file</span></button>
+    <button data-c='ctrl+p'><svg class='ic'><use href='#i-open'/></svg><span>Quick Open</span></button>
+    <button data-c='ctrl+k,ctrl+o'><svg class='ic'><use href='#i-open'/></svg><span>Open Folder</span></button>
     <button data-c='ctrl+b'><svg class='ic'><use href='#i-side'/></svg><span>Sidebar</span></button>
     <button data-c='ctrl+`'><svg class='ic'><use href='#i-term'/></svg><span>Terminal</span></button>
     <button data-c='ctrl+f'><svg class='ic'><use href='#i-find'/></svg><span>Find</span></button>
@@ -133,7 +140,7 @@ body.nobar #toast{bottom:calc(20*var(--u))}
   <div class='seg' id='segUi'></div>
   <div class='lbl'>Quality</div>
   <div class='seg' id='segQ'></div>
-  <div class='hint'>Interface size and quality restart VS Code. Balanced and Fast run smoother on weaker phones but look softer.</div>
+  <div class='hint'>Use Open Folder to choose a project. Phone shared storage is /sdcard. Interface size and quality restart VS Code; Balanced and Fast run smoother on weaker phones but look softer.</div>
   <button class='wide' id='brs'>Restart VS Code</button>
 </div>
 
@@ -236,11 +243,16 @@ function pressMods(sym, c, a, s) {
 function clearSticky() { for (const k in mod) mod[k][1] = false; refresh(); }
 function press(sym) { pressMods(sym, mod.ctrl[1], mod.alt[1], mod.shift[1]); clearSticky(); }
 function combo(c) {
-  const parts = c.split('+');
-  let key = parts.pop();
-  parts.forEach((p) => { mod[p][1] = true; });
-  if (mod.shift[1]) key = key.toUpperCase();
-  press(key.codePointAt(0));
+  const sequence = c.split(',').map((step) => step.trim());
+  const send = (index) => {
+    const parts = sequence[index].split('+');
+    let key = parts.pop();
+    parts.forEach((p) => { mod[p][1] = true; });
+    if (mod.shift[1]) key = key.toUpperCase();
+    press(key.codePointAt(0));
+    if (index + 1 < sequence.length) setTimeout(() => send(index + 1), 120);
+  };
+  if (sequence.length) send(0);
 }
 
 // ---------- settings sheet ----------

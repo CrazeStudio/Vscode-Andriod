@@ -54,6 +54,7 @@ class MainActivity : Activity() {
     private var cur = 0f
     private var stageMax = 0f
     private var logLines = 0
+    private var bootStarted = false
 
     private fun prefs() = getSharedPreferences("s", Context.MODE_PRIVATE)
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
@@ -254,16 +255,40 @@ class MainActivity : Activity() {
         root.addView(web)
         root.addView(holder, FrameLayout.LayoutParams(match, match))
         setContentView(root)
+        immersive()
         fit()
         hookKeyboard(root)
 
-        requestPermissions(
-            arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE), 1
+        val storagePermissions = arrayOf(
+            Manifest.permission.READ_EXTERNAL_STORAGE,
+            Manifest.permission.WRITE_EXTERNAL_STORAGE
         )
+        if (storagePermissions.any { checkSelfPermission(it) != android.content.pm.PackageManager.PERMISSION_GRANTED }) {
+            requestPermissions(storagePermissions, 1)
+        } else {
+            startBootOnce()
+        }
+    }
+
+    private fun startBootOnce() {
+        if (bootStarted) return
+        bootStarted = true
         Thread { boot() }.start()
     }
 
-    /** Lifts the editor above the soft keyboard (works with the hidden navigation bar). */
+    @Deprecated("Deprecated in Java")
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != 1) return
+        val hasRead = checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        val hasWrite = checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (!hasRead || !hasWrite) {
+            log("Storage permission denied; shared phone files may not be accessible at /sdcard. Enable storage access in Android app settings to open projects there.")
+        }
+        startBootOnce()
+    }
+
+    /** Lifts the editor above the soft keyboard while the app is immersive. */
     private fun hookKeyboard(root: FrameLayout) {
         val decor = window.decorView
         decor.viewTreeObserver.addOnGlobalLayoutListener {
@@ -277,7 +302,9 @@ class MainActivity : Activity() {
     }
 
     private fun immersive() {
-        window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+        window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_FULLSCREEN or
+            View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+            View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
             View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or
             View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
             View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
@@ -285,7 +312,7 @@ class MainActivity : Activity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus && web.visibility == View.VISIBLE) immersive()
+        if (hasFocus) immersive()
     }
 
     /** Keeps the setup card readable on tablets and hides the logo block in landscape. */
