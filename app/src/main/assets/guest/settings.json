@@ -1,0 +1,32 @@
+{
+  "window.menuBarVisibility": "compact",
+  "window.titleBarStyle": "custom",
+  "editor.minimap.enabled": false,
+  "editor.smoothScrolling": false,
+  "workbench.list.smoothScrolling": false,
+  "terminal.integrated.smoothScrolling": false,
+  "editor.cursorSmoothCaretAnimation": "off",
+  "workbench.reduceMotion": "on",
+  "editor.bracketPairColorization.enabled": false,
+  "editor.guides.bracketPairs": false,
+  "editor.renderWhitespace": "none",
+  "editor.occurrencesHighlight": "off",
+  "editor.semanticHighlighting.enabled": false,
+  "editor.hover.delay": 600,
+  "editor.accessibilitySupport": "off",
+  "breadcrumbs.enabled": false,
+  "workbench.layoutControl.enabled": false,
+  "terminal.integrated.gpuAcceleration": "off",
+  "extensions.autoCheckUpdates": false,
+  "extensions.autoUpdate": false,
+  "update.mode": "none",
+  "telemetry.telemetryLevel": "off",
+  "workbench.startupEditor": "none",
+  "workbench.enableExperiments": false,
+  "git.autorefresh": false,
+  "search.followSymlinks": false,
+  "files.watcherExclude": {
+    "**/node_modules/**": true,
+    "**/.git/objects/**": true
+  }
+}

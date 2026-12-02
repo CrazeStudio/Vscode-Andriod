@@ -2,6 +2,7 @@ package com.craze.vscode
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -13,7 +14,9 @@ import android.graphics.Rect
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
@@ -23,6 +26,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.ScrollView
@@ -39,6 +43,7 @@ class MainActivity : Activity() {
     private val blue = Color.parseColor("#007ACC")
     private val green = Color.parseColor("#89D185")
     private val red = Color.parseColor("#F48771")
+    private val keyBg = Color.parseColor("#2B2B2D")
 
     private lateinit var web: WebView
     private lateinit var holder: FrameLayout
@@ -50,15 +55,22 @@ class MainActivity : Activity() {
     private lateinit var logScroll: ScrollView
     private lateinit var logView: TextView
     private lateinit var retry: Button
-    private val pageUrl = "http://127.0.0.1:${Installer.PORT}/phone.html"
+    private lateinit var keyBar: LinearLayout
+    private val modBtn = HashMap<String, TextView>()
+    private var sCtrl = false
+    private var sAlt = false
+    private var sShift = false
+    private var keysVisible = true
     private var cur = 0f
     private var stageMax = 0f
     private var logLines = 0
-    private var bootStarted = false
 
     private fun prefs() = getSharedPreferences("s", Context.MODE_PRIVATE)
+    private fun mode(): String = prefs().getString("mode", "web") ?: "web"
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
     private fun rounded(color: Int, r: Int) = GradientDrawable().apply { setColor(color); cornerRadius = dp(r).toFloat() }
+    private val pageUrl = "http://127.0.0.1:${Installer.PORT}/phone.html"
+    private val webUrl = "http://127.0.0.1:${Installer.WEB_PORT}/"
 
     private fun chip(value: String, label: String, valueColor: Int = Color.WHITE): LinearLayout {
         val v = TextView(this).apply {
@@ -83,20 +95,24 @@ class MainActivity : Activity() {
         }
     }
 
-    /** Exposed to phone.html as window.Android */
+    /** Exposed to phone.html (desktop mode) as window.Android */
     inner class Bridge {
         @JavascriptInterface fun getDensity(): Float = resources.displayMetrics.density
         @JavascriptInterface fun getW(): Int = if (web.width > 0) web.width else resources.displayMetrics.widthPixels
         @JavascriptInterface fun getUi(): Float = prefs().getFloat("ui", 0.8f)
-        @JavascriptInterface fun getQ(): Float = prefs().getFloat("q", 1.0f)
+        @JavascriptInterface fun getQ(): Float = prefs().getFloat("q", 0.75f)
+        @JavascriptInterface fun getMode(): String = mode()
         @JavascriptInterface fun getScaleFactor(): Float = getUi() * getDensity() * getQ()
         @JavascriptInterface fun setUi(v: String) {
             prefs().edit().putFloat("ui", (v.toFloatOrNull() ?: 0.8f).coerceIn(0.4f, 2.0f)).apply()
             restart()
         }
         @JavascriptInterface fun setQ(v: String) {
-            prefs().edit().putFloat("q", (v.toFloatOrNull() ?: 1.0f).coerceIn(0.4f, 1.0f)).apply()
+            prefs().edit().putFloat("q", (v.toFloatOrNull() ?: 0.75f).coerceIn(0.4f, 1.0f)).apply()
             restart()
+        }
+        @JavascriptInterface fun setMode(v: String) {
+            switchMode(v)
         }
         @JavascriptInterface fun getClipboard(): String {
             var s = ""
@@ -118,7 +134,143 @@ class MainActivity : Activity() {
                 } catch (e: Exception) { }
             }
         }
-        @JavascriptInterface fun restart() = this@MainActivity.restart()
+        @JavascriptInterface fun restart() {
+            this@MainActivity.restart()
+        }
+    }
+
+    // ---------- native key bar (fast web mode) ----------
+    private fun kbtn(label: String, action: () -> Unit): TextView = TextView(this).apply {
+        text = label
+        setTextColor(Color.parseColor("#D8D8D8"))
+        textSize = 13f
+        gravity = Gravity.CENTER
+        background = rounded(keyBg, 10)
+        setPadding(dp(14), 0, dp(14), 0)
+        minWidth = dp(44)
+        setOnClickListener { action() }
+    }
+
+    private fun modKey(name: String, label: String): TextView {
+        val b = kbtn(label) {
+            when (name) {
+                "ctrl" -> sCtrl = !sCtrl
+                "alt" -> sAlt = !sAlt
+                else -> sShift = !sShift
+            }
+            refreshMods()
+        }
+        modBtn[name] = b
+        return b
+    }
+
+    private fun refreshMods() {
+        modBtn["ctrl"]?.background = rounded(if (sCtrl) blue else keyBg, 10)
+        modBtn["alt"]?.background = rounded(if (sAlt) blue else keyBg, 10)
+        modBtn["shift"]?.background = rounded(if (sShift) blue else keyBg, 10)
+    }
+
+    /** Sends a real key press (with optional modifiers) to the web page, like a hardware keyboard. */
+    private fun sendKey(code: Int, ctrl: Boolean = sCtrl, alt: Boolean = sAlt, shift: Boolean = sShift) {
+        web.requestFocus()
+        var meta = 0
+        val mods = ArrayList<Int>()
+        if (ctrl) { meta = meta or KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON; mods.add(KeyEvent.KEYCODE_CTRL_LEFT) }
+        if (alt) { meta = meta or KeyEvent.META_ALT_ON or KeyEvent.META_ALT_LEFT_ON; mods.add(KeyEvent.KEYCODE_ALT_LEFT) }
+        if (shift) { meta = meta or KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON; mods.add(KeyEvent.KEYCODE_SHIFT_LEFT) }
+        val t = SystemClock.uptimeMillis()
+        fun ev(action: Int, k: Int, m: Int) {
+            web.dispatchKeyEvent(KeyEvent(t, SystemClock.uptimeMillis(), action, k, 0, m))
+        }
+        for (m in mods) ev(KeyEvent.ACTION_DOWN, m, meta)
+        ev(KeyEvent.ACTION_DOWN, code, meta)
+        ev(KeyEvent.ACTION_UP, code, meta)
+        for (m in mods.reversed()) ev(KeyEvent.ACTION_UP, m, 0)
+        sCtrl = false
+        sAlt = false
+        sShift = false
+        refreshMods()
+    }
+
+    private fun buildKeyBar(): LinearLayout {
+        val strip = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(6), dp(5), dp(6), dp(5))
+        }
+        fun add(v: View) {
+            strip.addView(v, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT).apply { marginEnd = dp(5) })
+        }
+        add(kbtn("Esc") { sendKey(KeyEvent.KEYCODE_ESCAPE) })
+        add(kbtn("Tab") { sendKey(KeyEvent.KEYCODE_TAB) })
+        add(modKey("ctrl", "Ctrl"))
+        add(modKey("alt", "Alt"))
+        add(modKey("shift", "Shift"))
+        add(kbtn("\u2190") { sendKey(KeyEvent.KEYCODE_DPAD_LEFT) })
+        add(kbtn("\u2191") { sendKey(KeyEvent.KEYCODE_DPAD_UP) })
+        add(kbtn("\u2193") { sendKey(KeyEvent.KEYCODE_DPAD_DOWN) })
+        add(kbtn("\u2192") { sendKey(KeyEvent.KEYCODE_DPAD_RIGHT) })
+        add(kbtn("Home") { sendKey(KeyEvent.KEYCODE_MOVE_HOME) })
+        add(kbtn("End") { sendKey(KeyEvent.KEYCODE_MOVE_END) })
+        add(kbtn("PgUp") { sendKey(KeyEvent.KEYCODE_PAGE_UP) })
+        add(kbtn("PgDn") { sendKey(KeyEvent.KEYCODE_PAGE_DOWN) })
+        add(kbtn("Palette") { sendKey(KeyEvent.KEYCODE_P, true, false, true) })
+        add(kbtn("Open") { sendKey(KeyEvent.KEYCODE_P, true, false, false) })
+        add(kbtn("Save") { sendKey(KeyEvent.KEYCODE_S, true, false, false) })
+        add(kbtn("Sidebar") { sendKey(KeyEvent.KEYCODE_B, true, false, false) })
+        add(kbtn("Terminal") { sendKey(KeyEvent.KEYCODE_GRAVE, true, false, false) })
+        add(kbtn("Find") { sendKey(KeyEvent.KEYCODE_F, true, false, false) })
+        add(kbtn("Undo") { sendKey(KeyEvent.KEYCODE_Z, true, false, false) })
+        add(kbtn("Comment") { sendKey(KeyEvent.KEYCODE_SLASH, true, false, false) })
+        add(kbtn("Copy") { sendKey(KeyEvent.KEYCODE_C, true, false, false) })
+        add(kbtn("Paste") { sendKey(KeyEvent.KEYCODE_V, true, false, false) })
+
+        val scroller = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(strip)
+        }
+        val menuBtn = kbtn("\u22EF") { showMenu() }
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setBackgroundColor(Color.parseColor("#1B1B1C"))
+            visibility = View.GONE
+            addView(scroller, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
+            addView(menuBtn, LinearLayout.LayoutParams(dp(52), ViewGroup.LayoutParams.MATCH_PARENT).apply {
+                setMargins(dp(4), dp(5), dp(6), dp(5))
+            })
+        }
+    }
+
+    private fun updateKeyBar() {
+        keyBar.visibility = if (web.visibility == View.VISIBLE && mode() == "web" && keysVisible) View.VISIBLE else View.GONE
+    }
+
+    private fun showMenu() {
+        val isWeb = mode() == "web"
+        val slow = prefs().getBoolean("noseccomp", true)
+        val items = arrayOf(
+            if (isWeb) "Switch to Desktop mode (real VS Code app)" else "Switch to Fast web mode",
+            "Restart VS Code",
+            if (slow) "Try the faster engine (restarts)" else "Use compatible engine (if it crashes)",
+            "Show / hide key bar"
+        )
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("VS Code")
+            .setItems(items) { _, i ->
+                when (i) {
+                    0 -> switchMode(if (isWeb) "desktop" else "web")
+                    1 -> restart()
+                    2 -> {
+                        prefs().edit().putBoolean("noseccomp", !slow).apply()
+                        restart()
+                    }
+                    3 -> {
+                        keysVisible = !keysVisible
+                        updateKeyBar()
+                    }
+                }
+            }
+            .show()
     }
 
     override fun onCreate(b: Bundle?) {
@@ -126,6 +278,8 @@ class MainActivity : Activity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         window.statusBarColor = bg
         window.navigationBarColor = bg
+        val wrap = ViewGroup.LayoutParams.WRAP_CONTENT
+        val match = ViewGroup.LayoutParams.MATCH_PARENT
 
         val root = FrameLayout(this).apply { setBackgroundColor(bg) }
 
@@ -142,6 +296,12 @@ class MainActivity : Activity() {
             webChromeClient = WebChromeClient()
             addJavascriptInterface(Bridge(), "Android")
         }
+        keyBar = buildKeyBar()
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(web, LinearLayout.LayoutParams(match, 0, 1f))
+            addView(keyBar, LinearLayout.LayoutParams(match, dp(50)))
+        }
 
         // ---- setup screen ----
         val badge = TextView(this).apply {
@@ -153,7 +313,7 @@ class MainActivity : Activity() {
             background = rounded(blue, 18)
         }
         val title = TextView(this).apply {
-            text = "CrazeStudio Codium"
+            text = "VS Code"
             setTextColor(Color.WHITE)
             textSize = 22f
             typeface = Typeface.DEFAULT_BOLD
@@ -162,7 +322,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             addView(badge, LinearLayout.LayoutParams(dp(72), dp(72)))
-            addView(title, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) })
+            addView(title, LinearLayout.LayoutParams(wrap, wrap).apply { topMargin = dp(12) })
         }
         stepText = TextView(this).apply {
             text = "Preparing..."
@@ -188,13 +348,13 @@ class MainActivity : Activity() {
         val enough = freeGb >= 2.5
         val chips = listOf(
             chip("~15 min", "Time"),
-            chip("~450 MB", "Download"),
-            chip("~2 GB", "Storage"),
+            chip("~550 MB", "Download"),
+            chip("~2.5 GB", "Storage"),
             chip(String.format(Locale.US, "%.1f GB", freeGb), "Free now", if (enough) green else red)
         )
         val infoRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         chips.forEachIndexed { i, c ->
-            infoRow.addView(c, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+            infoRow.addView(c, LinearLayout.LayoutParams(0, wrap, 1f).apply {
                 if (i < chips.size - 1) marginEnd = dp(6)
             })
         }
@@ -235,8 +395,6 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
         }
 
-        val wrap = ViewGroup.LayoutParams.WRAP_CONTENT
-        val match = ViewGroup.LayoutParams.MATCH_PARENT
         panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(24), dp(20), dp(16))
@@ -252,43 +410,19 @@ class MainActivity : Activity() {
         holder = FrameLayout(this)
         holder.addView(panel, FrameLayout.LayoutParams(match, match, Gravity.CENTER_HORIZONTAL))
 
-        root.addView(web)
+        root.addView(content, FrameLayout.LayoutParams(match, match))
         root.addView(holder, FrameLayout.LayoutParams(match, match))
         setContentView(root)
-        immersive()
         fit()
         hookKeyboard(root)
 
-        val storagePermissions = arrayOf(
-            Manifest.permission.READ_EXTERNAL_STORAGE,
-            Manifest.permission.WRITE_EXTERNAL_STORAGE
+        requestPermissions(
+            arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE), 1
         )
-        if (storagePermissions.any { checkSelfPermission(it) != android.content.pm.PackageManager.PERMISSION_GRANTED }) {
-            requestPermissions(storagePermissions, 1)
-        } else {
-            startBootOnce()
-        }
-    }
-
-    private fun startBootOnce() {
-        if (bootStarted) return
-        bootStarted = true
         Thread { boot() }.start()
     }
 
-    @Deprecated("Deprecated in Java")
-    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode != 1) return
-        val hasRead = checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) == android.content.pm.PackageManager.PERMISSION_GRANTED
-        val hasWrite = checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) == android.content.pm.PackageManager.PERMISSION_GRANTED
-        if (!hasRead || !hasWrite) {
-            log("Storage permission denied; shared phone files may not be accessible at /sdcard. Enable storage access in Android app settings to open projects there.")
-        }
-        startBootOnce()
-    }
-
-    /** Lifts the editor above the soft keyboard while the app is immersive. */
+    /** Lifts the editor above the soft keyboard (works with the hidden navigation bar). */
     private fun hookKeyboard(root: FrameLayout) {
         val decor = window.decorView
         decor.viewTreeObserver.addOnGlobalLayoutListener {
@@ -302,9 +436,7 @@ class MainActivity : Activity() {
     }
 
     private fun immersive() {
-        window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_FULLSCREEN or
-            View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
-            View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+        window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
             View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or
             View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
             View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
@@ -312,7 +444,7 @@ class MainActivity : Activity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) immersive()
+        if (hasFocus && web.visibility == View.VISIBLE) immersive()
     }
 
     /** Keeps the setup card readable on tablets and hides the logo block in landscape. */
@@ -328,8 +460,10 @@ class MainActivity : Activity() {
     override fun onConfigurationChanged(c: Configuration) {
         super.onConfigurationChanged(c)
         fit()
-        // re-fit the pixel-perfect viewport after rotation
-        web.postDelayed({ web.evaluateJavascript("window.applyViewport && window.applyViewport()", null) }, 400)
+        // The desktop view renders at exact screen pixels, so reload it after rotation. The web mode re-flows by itself.
+        if (mode() == "desktop" && web.visibility == View.VISIBLE) {
+            web.postDelayed({ web.reload() }, 600)
+        }
     }
 
     private fun setPct(p: Float) {
@@ -349,18 +483,15 @@ class MainActivity : Activity() {
             s.startsWith("Extracting") -> stage("Unpacking system files", 26f, 32f)
             s.startsWith("First-time setup") -> stage("Preparing installer", 33f, 35f)
             s.startsWith("== apt update") -> stage("Updating package lists", 36f, 44f)
-            s.startsWith("== base packages") -> stage("Installing desktop components", 45f, 74f)
-            s.startsWith("== VSCodium") -> stage("Installing VSCodium", 75f, 94f)
-            s.startsWith("== setup complete") -> stage("Starting VSCodium", 96f, 99f)
+            s.startsWith("== base packages") -> stage("Installing desktop components", 45f, 70f)
+            s.startsWith("== VS Code") -> stage("Installing VS Code", 71f, 88f)
+            s.startsWith("== code-server") -> stage("Installing fast web mode", 89f, 96f)
+            s.startsWith("== setup complete") -> stage("Starting VS Code", 97f, 99f)
         }
         val t = s.trim()
         val dl = if (t.endsWith("%")) t.dropLast(1).toIntOrNull() else null
-        val codiumDl = Regex("^VSCodium download: (\\d+)%$").matchEntire(t)?.groupValues?.get(1)?.toIntOrNull()
         runOnUiThread {
-            if (codiumDl != null) {
-                cur = 75f + codiumDl * 0.19f
-                setPct(cur)
-            } else if (dl != null) {
+            if (dl != null) {
                 setPct(1f + dl * 0.24f)
                 return@runOnUiThread
             }
@@ -375,6 +506,7 @@ class MainActivity : Activity() {
     }
 
     private fun showError(msg: String) = runOnUiThread {
+        holder.visibility = View.VISIBLE
         stepText.text = "Setup stopped"
         stepText.setTextColor(red)
         logView.append(msg + "\n")
@@ -382,10 +514,36 @@ class MainActivity : Activity() {
         retry.visibility = View.VISIBLE
     }
 
+    /** Tests whether proot's seccomp acceleration works on this phone; it is much faster when it does. */
+    private fun probeSeccomp() {
+        if (prefs().contains("noseccomp")) return
+        log("Testing the faster engine...")
+        var ok = false
+        try {
+            val p = Proot.builder(this, "/opt/probe.sh", forceNoSeccomp = false).start()
+            if (p.waitFor(20, TimeUnit.SECONDS)) {
+                if (p.exitValue() == 0) ok = p.inputStream.bufferedReader().readText().contains("ok")
+            } else {
+                p.destroyForcibly()
+            }
+        } catch (e: Exception) { }
+        prefs().edit().putBoolean("noseccomp", !ok).apply()
+        log(if (ok) "Faster engine enabled" else "Using the compatible engine")
+    }
+
+    private fun ensureMode() {
+        if (mode() == "web" && !Installer.hasWeb(this)) {
+            log("Fast web mode could not be installed, using Desktop mode.")
+            prefs().edit().putString("mode", "desktop").apply()
+        }
+    }
+
     private fun boot() {
         try {
             Installer.prepare(this) { log(it) }
-            if (!Installer.ready(this)) runSetup()
+            probeSeccomp()
+            if (!Installer.ready(this) || (mode() == "web" && !Installer.hasWeb(this))) runSetup()
+            ensureMode()
             startServer()
             waitServer()
         } catch (e: Exception) {
@@ -394,45 +552,88 @@ class MainActivity : Activity() {
     }
 
     private fun runSetup() {
-        log("First-time setup: installing VSCodium (10-20 min, needs internet)...")
+        log("First-time setup: installing VS Code (10-20 min, needs internet)...")
         val p = Proot.builder(this, "/opt/setup.sh").start()
         p.inputStream.bufferedReader().forEachLine { log(it) }
         val rc = p.waitFor()
-        check(rc == 0 && Installer.ready(this)) {
-            "Setup did not finish (exit $rc). Review the setup log above, then tap Retry."
-        }
+        check(Installer.ready(this)) { "Setup did not finish (exit $rc). Check your connection, then tap Retry." }
     }
 
     private fun startServer() {
         startForegroundService(Intent(this, VsCodeService::class.java))
     }
 
+    private fun healthUrl() = if (mode() == "web") "http://127.0.0.1:${Installer.WEB_PORT}/healthz" else pageUrl
+
     private fun isUp(): Boolean = try {
-        val c = URL(pageUrl).openConnection() as HttpURLConnection
+        val c = URL(healthUrl()).openConnection() as HttpURLConnection
         c.connectTimeout = 500
         c.readTimeout = 500
         c.responseCode == 200
     } catch (e: Exception) { false }
 
     private fun waitServer() {
-        stage("Starting VSCodium", 96f, 99f)
+        stage("Starting VS Code", 97f, 99f)
         repeat(180) {
             if (isUp()) {
+                val target = if (mode() == "web") webUrl else pageUrl
                 runOnUiThread {
                     setPct(100f)
                     holder.visibility = View.GONE
                     web.visibility = View.VISIBLE
                     immersive()
-                    web.loadUrl(pageUrl)
+                    web.loadUrl(target)
+                    updateKeyBar()
                 }
                 return
             }
             Thread.sleep(1000)
         }
+        if (mode() == "web") {
+            log("Fast web mode did not start, switching to Desktop mode.")
+            prefs().edit().putString("mode", "desktop").apply()
+            stopService(Intent(this, VsCodeService::class.java))
+            Thread.sleep(2000)
+            startServer()
+            waitServer()
+            return
+        }
         showError("Server did not start. See files/server.log")
     }
 
+    fun switchMode(m: String) {
+        prefs().edit().putString("mode", m).apply()
+        runOnUiThread {
+            web.visibility = View.INVISIBLE
+            keyBar.visibility = View.GONE
+            holder.visibility = View.VISIBLE
+            retry.visibility = View.GONE
+            stepText.setTextColor(Color.parseColor("#CCCCCC"))
+            stepText.text = "Switching mode..."
+            setPct(0f)
+        }
+        Thread {
+            try {
+                stopService(Intent(this, VsCodeService::class.java))
+                Thread.sleep(1500)
+                if (m == "web" && !Installer.hasWeb(this)) runSetup()
+                ensureMode()
+                startServer()
+                waitServer()
+            } catch (e: Exception) {
+                showError("ERROR: ${e.message}")
+            }
+        }.start()
+    }
+
     fun restart() {
+        runOnUiThread {
+            web.visibility = View.INVISIBLE
+            keyBar.visibility = View.GONE
+            holder.visibility = View.VISIBLE
+            stepText.text = "Restarting VS Code..."
+            setPct(97f)
+        }
         Thread {
             stopService(Intent(this, VsCodeService::class.java))
             Thread.sleep(2000)
