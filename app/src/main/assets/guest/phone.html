@@ -23,70 +23,140 @@
 })();
 </script>
 <style>
-:root{--u:1px}
+:root{--u:1px;--bar:52}
 html,body{margin:0;height:100%;background:#1e1e1e;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;font-family:sans-serif;overscroll-behavior:none;-webkit-tap-highlight-color:transparent}
-#screen{position:absolute;left:0;right:0;top:0;bottom:calc(46*var(--u))}
+button{font-family:inherit;outline:none}
+#screen{position:absolute;left:0;right:0;top:0;bottom:calc(var(--bar)*var(--u))}
 body.nobar #screen{bottom:0}
-#bar{position:absolute;left:0;right:0;bottom:0;height:calc(46*var(--u));display:flex;align-items:stretch;overflow-x:auto;background:#252526;border-top:calc(1*var(--u)) solid #3c3c3c;touch-action:pan-x;scrollbar-width:none}
-#bar::-webkit-scrollbar{display:none}
+
+/* ---- toolbar ---- */
+#bar{position:absolute;left:0;right:0;bottom:0;height:calc(var(--bar)*var(--u));display:flex;align-items:center;background:#1b1b1c;border-top:calc(1*var(--u)) solid #333;z-index:8}
 body.nobar #bar{display:none}
-#bar button{flex:0 0 auto;min-width:calc(46*var(--u));padding:0 calc(11*var(--u));border:0;background:transparent;color:#d4d4d4;font-size:calc(14*var(--u));font-family:inherit}
-#bar button:active{background:#37373d}
+#keys{flex:1;min-width:0;display:flex;align-items:center;gap:calc(5*var(--u));padding:0 calc(6*var(--u));overflow-x:auto;touch-action:pan-x;scrollbar-width:none}
+#keys::-webkit-scrollbar{display:none}
+#bar button{flex:0 0 auto;height:calc(40*var(--u));min-width:calc(44*var(--u));padding:0 calc(12*var(--u));border:0;border-radius:calc(10*var(--u));background:#2b2b2d;color:#d8d8d8;font-size:calc(14*var(--u));display:flex;align-items:center;justify-content:center;transition:transform .08s,background .12s}
+#bar button:active{background:#3b3b3e;transform:scale(.95)}
 #bar button.on{background:#0e639c;color:#fff}
-#bar .sep{flex:0 0 calc(1*var(--u));background:#3c3c3c;margin:calc(9*var(--u)) calc(2*var(--u))}
-#tab{position:absolute;right:calc(12*var(--u));bottom:calc(12*var(--u));width:calc(44*var(--u));height:calc(44*var(--u));border-radius:50%;background:#0e639c;color:#fff;border:0;font-size:calc(18*var(--u));display:none;opacity:.8;z-index:5}
-body.nobar #tab{display:block}
+#bmore{margin:0 calc(6*var(--u))}
+.sep{flex:0 0 calc(1*var(--u));height:calc(22*var(--u));background:#3a3a3d;margin:0 calc(2*var(--u))}
+.ic{width:calc(22*var(--u));height:calc(22*var(--u));fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+#tab{position:absolute;right:calc(12*var(--u));bottom:calc(12*var(--u));width:calc(46*var(--u));height:calc(46*var(--u));border-radius:50%;background:#0e639c;color:#fff;border:0;display:none;align-items:center;justify-content:center;opacity:.85;z-index:8}
+body.nobar #tab{display:flex}
+
+/* ---- bottom sheet ---- */
+#back{position:absolute;left:0;right:0;top:0;bottom:0;background:rgba(0,0,0,.4);display:none;z-index:7}
+#back.open{display:block}
+#sheet{position:absolute;left:calc(8*var(--u));right:calc(8*var(--u));bottom:calc(60*var(--u));max-height:66%;overflow-y:auto;touch-action:pan-y;background:#252526;border:calc(1*var(--u)) solid #3c3c3c;border-radius:calc(18*var(--u));padding:calc(14*var(--u));transform:translateY(130%);transition:transform .22s ease;z-index:9;color:#ddd;box-sizing:border-box}
+#sheet.open{transform:none}
+body.nobar #sheet{bottom:calc(12*var(--u))}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:calc(8*var(--u))}
+.grid button{display:flex;flex-direction:column;align-items:center;gap:calc(6*var(--u));padding:calc(11*var(--u)) 0;border:0;border-radius:calc(12*var(--u));background:#2f2f31;color:#d8d8d8;font-size:calc(11*var(--u))}
+.grid button:active{background:#3b3b3e}
+.grid button.on{background:#0e639c;color:#fff}
+.lbl{margin:calc(14*var(--u)) 0 calc(6*var(--u));font-size:calc(11*var(--u));color:#8b8b8b;text-transform:uppercase;letter-spacing:.08em}
+.seg{display:flex;background:#1e1e1e;border-radius:calc(11*var(--u));padding:calc(3*var(--u));gap:calc(3*var(--u))}
+.seg button{flex:1;border:0;padding:calc(10*var(--u)) 0;border-radius:calc(9*var(--u));background:transparent;color:#bbb;font-size:calc(13*var(--u))}
+.seg button.on{background:#0e639c;color:#fff}
+.hint{margin-top:calc(8*var(--u));font-size:calc(11*var(--u));color:#777;line-height:1.4}
+.wide{width:100%;margin-top:calc(12*var(--u));padding:calc(13*var(--u));border:0;border-radius:calc(11*var(--u));background:#37373d;color:#fff;font-size:calc(14*var(--u))}
+
+/* ---- splash / status ---- */
 #kb{position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;border:0;padding:0}
-#msg{position:absolute;left:0;right:0;top:0;bottom:calc(46*var(--u));display:flex;flex-direction:column;align-items:center;justify-content:center;gap:calc(14*var(--u));color:#ccc;font-size:calc(16*var(--u));background:#1e1e1e;z-index:6}
+#msg{position:absolute;left:0;right:0;top:0;bottom:calc(var(--bar)*var(--u));display:flex;flex-direction:column;align-items:center;justify-content:center;gap:calc(16*var(--u));color:#ccc;font-size:calc(15*var(--u));background:#1e1e1e;z-index:6}
 body.nobar #msg{bottom:0}
+.badge{width:calc(72*var(--u));height:calc(72*var(--u));border-radius:calc(18*var(--u));background:#007acc;color:#fff;font-weight:bold;font-size:calc(26*var(--u));display:flex;align-items:center;justify-content:center}
 #mb{display:none;gap:calc(10*var(--u))}
-#msg button{padding:calc(10*var(--u)) calc(18*var(--u));font-size:calc(15*var(--u));border:0;border-radius:calc(8*var(--u));background:#0e639c;color:#fff}
-.spin{width:calc(34*var(--u));height:calc(34*var(--u));border:calc(4*var(--u)) solid #3c3c3c;border-top-color:#007acc;border-radius:50%;animation:sp 1s linear infinite}
+#msg button{padding:calc(11*var(--u)) calc(20*var(--u));font-size:calc(15*var(--u));border:0;border-radius:calc(10*var(--u));background:#0e639c;color:#fff}
+.spin{width:calc(30*var(--u));height:calc(30*var(--u));border:calc(4*var(--u)) solid #3c3c3c;border-top-color:#007acc;border-radius:50%;animation:sp 1s linear infinite}
 @keyframes sp{to{transform:rotate(360deg)}}
 .dot{position:absolute;width:calc(30*var(--u));height:calc(30*var(--u));margin:calc(-15*var(--u)) 0 0 calc(-15*var(--u));border-radius:50%;background:rgba(0,122,204,.45);pointer-events:none;animation:pop .35s ease-out forwards;z-index:4}
 @keyframes pop{from{transform:scale(.4);opacity:.9}to{transform:scale(1.6);opacity:0}}
-#toast{position:absolute;left:50%;bottom:calc(62*var(--u));transform:translateX(-50%);background:rgba(0,0,0,.85);color:#fff;padding:calc(8*var(--u)) calc(14*var(--u));border-radius:calc(8*var(--u));font-size:calc(13*var(--u));opacity:0;transition:opacity .2s;pointer-events:none;z-index:7;white-space:nowrap}
+#toast{position:absolute;left:50%;bottom:calc(66*var(--u));transform:translateX(-50%);background:rgba(20,20,20,.92);color:#fff;padding:calc(9*var(--u)) calc(16*var(--u));border-radius:calc(20*var(--u));font-size:calc(13*var(--u));opacity:0;transition:opacity .2s;pointer-events:none;z-index:10;white-space:nowrap}
+body.nobar #toast{bottom:calc(20*var(--u))}
 #toast.show{opacity:1}
 </style></head><body>
+
+<svg width='0' height='0' style='position:absolute'><defs>
+<symbol id='i-kb' viewBox='0 0 24 24'><rect x='2.5' y='6' width='19' height='12' rx='2'/><path d='M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10'/></symbol>
+<symbol id='i-l' viewBox='0 0 24 24'><path d='M15 6l-6 6 6 6'/></symbol>
+<symbol id='i-r' viewBox='0 0 24 24'><path d='M9 6l6 6-6 6'/></symbol>
+<symbol id='i-u' viewBox='0 0 24 24'><path d='M6 15l6-6 6 6'/></symbol>
+<symbol id='i-d' viewBox='0 0 24 24'><path d='M6 9l6 6 6-6'/></symbol>
+<symbol id='i-more' viewBox='0 0 24 24'><path d='M5 12h.01M12 12h.01M19 12h.01' stroke-width='3.5'/></symbol>
+<symbol id='i-save' viewBox='0 0 24 24'><path d='M5 3h11l3 3v15H5z'/><path d='M8 3v6h7V3'/><path d='M8 21v-7h8v7'/></symbol>
+<symbol id='i-pal' viewBox='0 0 24 24'><path d='M5 8l4 4-4 4'/><path d='M12 16h7'/></symbol>
+<symbol id='i-open' viewBox='0 0 24 24'><path d='M4 6h6l2 2h8v11H4z'/></symbol>
+<symbol id='i-side' viewBox='0 0 24 24'><rect x='3' y='4' width='18' height='16' rx='2'/><path d='M9 4v16'/></symbol>
+<symbol id='i-term' viewBox='0 0 24 24'><rect x='3' y='5' width='18' height='14' rx='2'/><path d='M7 10l3 2-3 2M12 15h5'/></symbol>
+<symbol id='i-find' viewBox='0 0 24 24'><circle cx='11' cy='11' r='6'/><path d='M20 20l-4.5-4.5'/></symbol>
+<symbol id='i-undo' viewBox='0 0 24 24'><path d='M9 14L4 9l5-5'/><path d='M4 9h10a6 6 0 0 1 0 12h-3'/></symbol>
+<symbol id='i-cmt' viewBox='0 0 24 24'><path d='M16 5L8 19'/></symbol>
+<symbol id='i-copy' viewBox='0 0 24 24'><rect x='8' y='8' width='12' height='12' rx='2'/><path d='M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2'/></symbol>
+<symbol id='i-paste' viewBox='0 0 24 24'><rect x='5' y='5' width='14' height='16' rx='2'/><path d='M9 5V3h6v2'/></symbol>
+<symbol id='i-plus' viewBox='0 0 24 24'><path d='M12 5v14M5 12h14'/></symbol>
+<symbol id='i-minus' viewBox='0 0 24 24'><path d='M5 12h14'/></symbol>
+<symbol id='i-mouse' viewBox='0 0 24 24'><rect x='6' y='3' width='12' height='18' rx='6'/><path d='M12 3v7M6 10h12'/></symbol>
+<symbol id='i-hide' viewBox='0 0 24 24'><path d='M4 15l8 5 8-5'/><path d='M4 9l8 5 8-5'/></symbol>
+</defs></svg>
+
 <div id='screen'></div>
 <textarea id='kb' autocapitalize='none' autocomplete='off' autocorrect='off' spellcheck='false' inputmode='none'></textarea>
-<div id='msg'><div class='spin'></div><div id='mt'>Connecting to VS Code...</div><div id='mb'><button id='rc'>Reconnect</button><button id='rs'>Restart VS Code</button></div></div>
-<div id='toast'></div>
-<button id='tab'>&#9650;</button>
-<div id='bar'>
-<button id='bhide'>&#9660;</button>
-<button id='bkb'>&#9000;</button>
-<button id='bmode'>Scroll</button>
-<button id='brt'>Right-click</button>
-<div class='sep'></div>
-<button data-k='ff1b'>Esc</button>
-<button data-k='ff09'>Tab</button>
-<button data-m='ctrl'>Ctrl</button>
-<button data-m='alt'>Alt</button>
-<button data-m='shift'>Shift</button>
-<div class='sep'></div>
-<button data-k='ff51'>&larr;</button>
-<button data-k='ff52'>&uarr;</button>
-<button data-k='ff54'>&darr;</button>
-<button data-k='ff53'>&rarr;</button>
-<div class='sep'></div>
-<button data-c='ctrl+shift+p'>Palette</button>
-<button data-c='ctrl+p'>Open</button>
-<button data-c='ctrl+s'>Save</button>
-<button data-c='ctrl+b'>Sidebar</button>
-<button data-c='ctrl+`'>Terminal</button>
-<button data-c='ctrl+f'>Find</button>
-<button data-c='ctrl+z'>Undo</button>
-<button data-c='ctrl+/'>Comment</button>
-<div class='sep'></div>
-<button id='bcopy'>Copy</button>
-<button id='bpaste'>Paste</button>
-<button data-c='ctrl+-'>A-</button>
-<button data-c='ctrl+='>A+</button>
-<div class='sep'></div>
-<button id='bq'>Sharp</button>
-<button id='bui'>UI 80%</button>
+
+<div id='msg'>
+  <div class='badge'>&lt;/&gt;</div>
+  <div class='spin'></div>
+  <div id='mt'>Connecting to VS Code...</div>
+  <div id='mb'><button id='rc'>Reconnect</button><button id='rs'>Restart VS Code</button></div>
 </div>
+<div id='toast'></div>
+<button id='tab'><svg class='ic'><use href='#i-u'/></svg></button>
+
+<div id='back'></div>
+<div id='sheet'>
+  <div class='grid'>
+    <button data-c='ctrl+p'><svg class='ic'><use href='#i-open'/></svg><span>Open file</span></button>
+    <button data-c='ctrl+b'><svg class='ic'><use href='#i-side'/></svg><span>Sidebar</span></button>
+    <button data-c='ctrl+`'><svg class='ic'><use href='#i-term'/></svg><span>Terminal</span></button>
+    <button data-c='ctrl+f'><svg class='ic'><use href='#i-find'/></svg><span>Find</span></button>
+    <button data-c='ctrl+z'><svg class='ic'><use href='#i-undo'/></svg><span>Undo</span></button>
+    <button data-c='ctrl+/'><svg class='ic'><use href='#i-cmt'/></svg><span>Comment</span></button>
+    <button id='bcopy'><svg class='ic'><use href='#i-copy'/></svg><span>Copy</span></button>
+    <button id='bpaste'><svg class='ic'><use href='#i-paste'/></svg><span>Paste</span></button>
+    <button data-c='ctrl+-'><svg class='ic'><use href='#i-minus'/></svg><span>Text size</span></button>
+    <button data-c='ctrl+='><svg class='ic'><use href='#i-plus'/></svg><span>Text size</span></button>
+    <button id='brt'><svg class='ic'><use href='#i-mouse'/></svg><span>Right-click</span></button>
+    <button id='bhide'><svg class='ic'><use href='#i-hide'/></svg><span>Hide bar</span></button>
+  </div>
+  <div class='lbl'>Touch</div>
+  <div class='seg' id='segMode'></div>
+  <div class='lbl'>Interface size</div>
+  <div class='seg' id='segUi'></div>
+  <div class='lbl'>Quality</div>
+  <div class='seg' id='segQ'></div>
+  <div class='hint'>Interface size and quality restart VS Code. Balanced and Fast run smoother on weaker phones but look softer.</div>
+  <button class='wide' id='brs'>Restart VS Code</button>
+</div>
+
+<div id='bar'>
+  <div id='keys'>
+    <button id='bkb'><svg class='ic'><use href='#i-kb'/></svg></button>
+    <button data-k='ff1b'>Esc</button>
+    <button data-k='ff09'>Tab</button>
+    <button data-m='ctrl'>Ctrl</button>
+    <button data-m='alt'>Alt</button>
+    <button data-m='shift'>Shift</button>
+    <i class='sep'></i>
+    <button data-k='ff51'><svg class='ic'><use href='#i-l'/></svg></button>
+    <button data-k='ff52'><svg class='ic'><use href='#i-u'/></svg></button>
+    <button data-k='ff54'><svg class='ic'><use href='#i-d'/></svg></button>
+    <button data-k='ff53'><svg class='ic'><use href='#i-r'/></svg></button>
+    <i class='sep'></i>
+    <button data-c='ctrl+shift+p'><svg class='ic'><use href='#i-pal'/></svg></button>
+    <button data-c='ctrl+s'><svg class='ic'><use href='#i-save'/></svg></button>
+  </div>
+  <button id='bmore'><svg class='ic'><use href='#i-more'/></svg></button>
+</div>
+
 <script type='module'>
 import RFB from './core/rfb.js';
 
@@ -107,17 +177,23 @@ try { mode = localStorage.getItem('mode') || 'scroll'; } catch (e) {}
 const kb = $('kb');
 const scr = $('screen');
 
+function buzz() { try { navigator.vibrate(8); } catch (e) {} }
 function toast(m) {
   const el = $('toast');
   el.textContent = m;
   el.classList.add('show');
   clearTimeout(tt);
-  tt = setTimeout(() => el.classList.remove('show'), 1500);
+  tt = setTimeout(() => el.classList.remove('show'), 1600);
 }
 function showMsg(text, buttons) {
   $('mt').textContent = text;
   $('mb').style.display = buttons ? 'flex' : 'none';
   $('msg').style.display = 'flex';
+}
+function sheet(open) {
+  $('sheet').classList.toggle('open', open);
+  $('back').classList.toggle('open', open);
+  $('bmore').classList.toggle('on', open);
 }
 
 function connect() {
@@ -137,7 +213,9 @@ function connect() {
 }
 connect();
 $('rc').onclick = () => { ever = false; showMsg('Connecting to VS Code...', false); connect(); };
-$('rs').onclick = () => { showMsg('Restarting VS Code...', false); if (A) { A.restart(); } else { location.reload(); } };
+const restartApp = () => { sheet(false); showMsg('Restarting VS Code...', false); if (A) { A.restart(); } else { location.reload(); } };
+$('rs').onclick = restartApp;
+$('brs').onclick = restartApp;
 
 // ---------- keys ----------
 function refresh() {
@@ -165,32 +243,51 @@ function combo(c) {
   press(key.codePointAt(0));
 }
 
-// ---------- toolbar ----------
+// ---------- settings sheet ----------
+let ui = A ? A.getUi() : 0.8;
+let q = A ? A.getQ() : 1.0;
+function seg(id, opts, isOn, pick) {
+  const el = $(id);
+  el.innerHTML = '';
+  opts.forEach((o) => {
+    const b = document.createElement('button');
+    b.textContent = o[1];
+    if (isOn(o[0])) b.classList.add('on');
+    b.onclick = () => { buzz(); pick(o[0]); };
+    el.appendChild(b);
+  });
+}
 function setMode(m) {
   mode = m;
   try { localStorage.setItem('mode', m); } catch (e) {}
-  $('bmode').textContent = m === 'scroll' ? 'Scroll' : 'Select';
+  seg('segMode', [['scroll', 'Drag scrolls'], ['select', 'Drag selects']], (v) => v === mode, (v) => { setMode(v); toast(v === 'scroll' ? 'Drag scrolls. Long-press then drag selects.' : 'Drag selects. Two fingers scroll.'); });
+}
+function drawSettings() {
+  seg('segUi', UIS.map((v) => [v, Math.round(v * 100) + '%']), (v) => Math.abs(v - ui) < 0.01, (v) => {
+    if (Math.abs(v - ui) < 0.01) return;
+    ui = v;
+    drawSettings();
+    if (A) { sheet(false); showMsg('Applying interface size...', false); A.setUi(String(v)); }
+  });
+  seg('segQ', QS.map((v, i) => [v, QN[i]]), (v) => Math.abs(v - q) < 0.01, (v) => {
+    if (Math.abs(v - q) < 0.01) return;
+    q = v;
+    drawSettings();
+    if (A) { sheet(false); showMsg('Applying quality...', false); A.setQ(String(v)); }
+  });
 }
 setMode(mode);
+drawSettings();
 
-let ui = A ? A.getUi() : 0.8;
-let q = A ? A.getQ() : 1.0;
-function labels() {
-  $('bui').textContent = 'UI ' + Math.round(ui * 100) + '%';
-  const qi = QS.findIndex((v) => Math.abs(v - q) < 0.01);
-  $('bq').textContent = QN[qi < 0 ? 0 : qi];
-}
-labels();
-
-$('bar').addEventListener('mousedown', (e) => e.preventDefault());
-$('bar').addEventListener('click', (e) => {
-  const b = e.target.closest('button');
-  if (!b) return;
+// ---------- buttons ----------
+function act(b) {
+  const inSheet = !!b.closest('#sheet');
   if (b.dataset.k) { press(parseInt(b.dataset.k, 16)); return; }
   if (b.dataset.m) { mod[b.dataset.m][1] = !mod[b.dataset.m][1]; refresh(); return; }
-  if (b.dataset.c) { combo(b.dataset.c); return; }
+  if (b.dataset.c) { combo(b.dataset.c); if (inSheet) sheet(false); return; }
   switch (b.id) {
-    case 'bhide': document.body.classList.add('nobar'); break;
+    case 'bmore': sheet(!$('sheet').classList.contains('open')); break;
+    case 'bhide': sheet(false); document.body.classList.add('nobar'); toast('Tap the arrow to bring the bar back'); break;
     case 'bkb':
       kbOn = !kbOn;
       kb.inputMode = kbOn ? 'text' : 'none';
@@ -198,35 +295,28 @@ $('bar').addEventListener('click', (e) => {
       kb.focus();
       b.classList.toggle('on', kbOn);
       break;
-    case 'bmode':
-      setMode(mode === 'scroll' ? 'select' : 'scroll');
-      toast(mode === 'scroll' ? 'Drag scrolls. Long-press then drag selects.' : 'Drag selects. Two fingers scroll.');
-      break;
-    case 'brt': rightNext = !rightNext; refresh(); if (rightNext) toast('Next tap is a right-click'); break;
-    case 'bcopy': combo('ctrl+c'); toast('Copied'); break;
+    case 'brt': rightNext = !rightNext; refresh(); sheet(false); if (rightNext) toast('Next tap is a right-click'); break;
+    case 'bcopy': combo('ctrl+c'); sheet(false); toast('Copied'); break;
     case 'bpaste': {
+      sheet(false);
       const t = A && A.getClipboard ? A.getClipboard() : '';
       if (!t) { toast('Clipboard is empty'); break; }
       if (rfb) rfb.clipboardPasteFrom(t);
       setTimeout(() => combo('ctrl+v'), 150);
       break;
     }
-    case 'bui': {
-      const i = UIS.findIndex((v) => Math.abs(v - ui) < 0.01);
-      ui = UIS[(i + 1) % UIS.length];
-      labels();
-      if (A) { showMsg('Applying UI size...', false); A.setUi(String(ui)); }
-      break;
-    }
-    case 'bq': {
-      const i = QS.findIndex((v) => Math.abs(v - q) < 0.01);
-      q = QS[(i + 1) % QS.length];
-      labels();
-      if (A) { showMsg('Applying quality...', false); A.setQ(String(q)); }
-      break;
-    }
   }
-});
+}
+for (const id of ['bar', 'sheet']) {
+  $(id).addEventListener('mousedown', (e) => e.preventDefault());
+  $(id).addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b || b.closest('.seg') || b.id === 'brs') return;
+    buzz();
+    act(b);
+  });
+}
+$('back').onclick = () => sheet(false);
 $('tab').onclick = () => document.body.classList.remove('nobar');
 
 // ---------- keyboard (soft + physical) ----------
