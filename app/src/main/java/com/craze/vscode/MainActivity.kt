@@ -53,7 +53,7 @@ class MainActivity : Activity() {
     private val pageUrl = "http://127.0.0.1:${Installer.PORT}/phone.html"
     private var cur = 0f
     private var stageMax = 0f
-    private var lineCount = 0
+    private var logLines = 0
 
     private fun prefs() = getSharedPreferences("s", Context.MODE_PRIVATE)
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
@@ -222,7 +222,7 @@ class MainActivity : Activity() {
             setOnClickListener {
                 visibility = View.GONE
                 logView.text = ""
-                lineCount = 0
+                this@MainActivity.logLines = 0
                 stepText.setTextColor(Color.parseColor("#CCCCCC"))
                 Thread { boot() }.start()
             }
@@ -335,9 +335,9 @@ class MainActivity : Activity() {
             }
             if (cur < stageMax) { cur += 0.05f; setPct(cur) }
             logView.append(s + "\n")
-            if (++lineCount > 300) {
+            if (++logLines > 300) {
                 logView.text = logView.text.toString().lines().takeLast(200).joinToString("\n")
-                lineCount = 200
+                logLines = 200
             }
             logScroll.post { logScroll.fullScroll(View.FOCUS_DOWN) }
         }
