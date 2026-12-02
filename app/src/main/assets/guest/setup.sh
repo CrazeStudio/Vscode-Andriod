@@ -1,5 +1,5 @@
 #!/bin/bash
-# First-time setup inside the Ubuntu arm64 rootfs (runs under proot). Installs a VNC display + the real VS Code ARM64 build.
+# Setup / update inside the Ubuntu arm64 rootfs (runs under proot). Safe to run again.
 set -e
 export DEBIAN_FRONTEND=noninteractive HOME=/root LANG=C.UTF-8
 
@@ -15,14 +15,17 @@ apt-get update
 
 echo '== base packages'
 apt-get install -y --no-install-recommends ca-certificates wget curl procps dbus-x11 tigervnc-standalone-server novnc websockify openbox x11-xkb-utils xkb-data fonts-dejavu-core fonts-noto-color-emoji git openssh-client nano
+apt-get install -y --no-install-recommends tigervnc-tools || echo 'tigervnc-tools not available (clipboard sync may be limited)'
 
 echo '== VS Code (official linux-arm64 .deb)'
-wget -nv -O /tmp/code.deb 'https://update.code.visualstudio.com/latest/linux-deb-arm64/stable'
-echo 'code code/add-microsoft-repo boolean false' | debconf-set-selections || true
-apt-get install -y /tmp/code.deb
-rm -f /tmp/code.deb
+if [ ! -x /usr/share/code/code ]; then
+  wget -nv -O /tmp/code.deb 'https://update.code.visualstudio.com/latest/linux-deb-arm64/stable'
+  echo 'code code/add-microsoft-repo boolean false' | debconf-set-selections || true
+  apt-get install -y /tmp/code.deb
+  rm -f /tmp/code.deb
+fi
 
 mkdir -p /root/.config/openbox
 cp /opt/rc.xml /root/.config/openbox/rc.xml
-touch /opt/.vscode_ready
+echo 2 > /opt/.vscode_ready
 echo '== setup complete'

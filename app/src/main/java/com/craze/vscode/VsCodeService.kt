@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.IBinder
 import java.io.File
+import java.util.Locale
 
 class VsCodeService : Service() {
     private var proc: Process? = null
@@ -35,12 +36,14 @@ class VsCodeService : Service() {
     }
 
     private fun startServer() {
-        val scale = getSharedPreferences("s", Context.MODE_PRIVATE).getFloat("scale", 1.0f)
+        val p = getSharedPreferences("s", Context.MODE_PRIVATE)
+        // VS Code UI scale = user UI size x screen density x render quality, so text is crisp and a sensible size.
+        val scale = p.getFloat("ui", 0.8f) * resources.displayMetrics.density * p.getFloat("q", 1.0f)
         val log = File(filesDir, "server.log").apply { writeText("") }
-        val p = Proot.builder(this, "/opt/start.sh", mapOf("SCALE" to scale.toString())).start()
-        proc = p
+        val pr = Proot.builder(this, "/opt/start.sh", mapOf("SCALE" to String.format(Locale.US, "%.3f", scale))).start()
+        proc = pr
         Thread {
-            try { p.inputStream.bufferedReader().forEachLine { log.appendText(it + "\n") } } catch (_: Exception) {}
+            try { pr.inputStream.bufferedReader().forEachLine { log.appendText(it + "\n") } } catch (_: Exception) {}
         }.start()
     }
 

@@ -1,76 +1,162 @@
 <!doctype html>
 <html><head><meta charset='utf-8'>
-<meta name='viewport' content='width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no'>
 <title>VS Code</title>
+<script>
+// Make 1 CSS px == 1 physical screen px (x quality) so the remote desktop is rendered pixel-perfect, not upscaled.
+(function () {
+  var A = window.Android;
+  function vp() {
+    var d = A ? A.getDensity() : (window.devicePixelRatio || 1);
+    var q = A ? A.getQ() : 1;
+    var w = A ? A.getW() : window.innerWidth;
+    var s = 1 / (d * q);
+    return { c: 'width=' + Math.round(w * q) + ',initial-scale=' + s + ',minimum-scale=' + s + ',maximum-scale=' + s + ',user-scalable=no', u: d * q };
+  }
+  window.applyViewport = function () {
+    var v = vp();
+    var m = document.querySelector('meta[name=viewport]');
+    if (!m) { m = document.createElement('meta'); m.name = 'viewport'; document.head.appendChild(m); }
+    m.content = A ? v.c : 'width=device-width,initial-scale=1';
+    document.documentElement.style.setProperty('--u', (A ? v.u : 1) + 'px');
+  };
+  window.applyViewport();
+})();
+</script>
 <style>
-html,body{margin:0;height:100%;background:#1e1e1e;overflow:hidden;touch-action:none}
-#screen{position:absolute;top:0;left:0;right:0;bottom:42px}
-#bar{position:absolute;left:0;right:0;bottom:0;height:42px;display:flex;overflow-x:auto;background:#252526}
-#bar button{flex:0 0 auto;min-width:48px;border:0;border-right:1px solid #1e1e1e;background:#333;color:#ddd;font:14px sans-serif}
+:root{--u:1px}
+html,body{margin:0;height:100%;background:#1e1e1e;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;font-family:sans-serif;overscroll-behavior:none;-webkit-tap-highlight-color:transparent}
+#screen{position:absolute;left:0;right:0;top:0;bottom:calc(46*var(--u))}
+body.nobar #screen{bottom:0}
+#bar{position:absolute;left:0;right:0;bottom:0;height:calc(46*var(--u));display:flex;align-items:stretch;overflow-x:auto;background:#252526;border-top:calc(1*var(--u)) solid #3c3c3c;touch-action:pan-x;scrollbar-width:none}
+#bar::-webkit-scrollbar{display:none}
+body.nobar #bar{display:none}
+#bar button{flex:0 0 auto;min-width:calc(46*var(--u));padding:0 calc(11*var(--u));border:0;background:transparent;color:#d4d4d4;font-size:calc(14*var(--u));font-family:inherit}
+#bar button:active{background:#37373d}
 #bar button.on{background:#0e639c;color:#fff}
+#bar .sep{flex:0 0 calc(1*var(--u));background:#3c3c3c;margin:calc(9*var(--u)) calc(2*var(--u))}
+#tab{position:absolute;right:calc(12*var(--u));bottom:calc(12*var(--u));width:calc(44*var(--u));height:calc(44*var(--u));border-radius:50%;background:#0e639c;color:#fff;border:0;font-size:calc(18*var(--u));display:none;opacity:.8;z-index:5}
+body.nobar #tab{display:block}
 #kb{position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;border:0;padding:0}
-#msg{position:absolute;left:0;right:0;top:0;bottom:42px;display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:#ddd;font:16px sans-serif;background:#1e1e1e}
-#msg button{padding:10px 18px;font-size:16px}
+#msg{position:absolute;left:0;right:0;top:0;bottom:calc(46*var(--u));display:flex;flex-direction:column;align-items:center;justify-content:center;gap:calc(14*var(--u));color:#ccc;font-size:calc(16*var(--u));background:#1e1e1e;z-index:6}
+body.nobar #msg{bottom:0}
+#mb{display:none;gap:calc(10*var(--u))}
+#msg button{padding:calc(10*var(--u)) calc(18*var(--u));font-size:calc(15*var(--u));border:0;border-radius:calc(8*var(--u));background:#0e639c;color:#fff}
+.spin{width:calc(34*var(--u));height:calc(34*var(--u));border:calc(4*var(--u)) solid #3c3c3c;border-top-color:#007acc;border-radius:50%;animation:sp 1s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+.dot{position:absolute;width:calc(30*var(--u));height:calc(30*var(--u));margin:calc(-15*var(--u)) 0 0 calc(-15*var(--u));border-radius:50%;background:rgba(0,122,204,.45);pointer-events:none;animation:pop .35s ease-out forwards;z-index:4}
+@keyframes pop{from{transform:scale(.4);opacity:.9}to{transform:scale(1.6);opacity:0}}
+#toast{position:absolute;left:50%;bottom:calc(62*var(--u));transform:translateX(-50%);background:rgba(0,0,0,.85);color:#fff;padding:calc(8*var(--u)) calc(14*var(--u));border-radius:calc(8*var(--u));font-size:calc(13*var(--u));opacity:0;transition:opacity .2s;pointer-events:none;z-index:7;white-space:nowrap}
+#toast.show{opacity:1}
 </style></head><body>
 <div id='screen'></div>
-<textarea id='kb' autocapitalize='none' autocomplete='off' autocorrect='off' spellcheck='false'></textarea>
-<div id='msg'><div id='mt'>Disconnected</div><button id='rc'>Reconnect</button><button id='rs'>Restart VS Code</button></div>
+<textarea id='kb' autocapitalize='none' autocomplete='off' autocorrect='off' spellcheck='false' inputmode='none'></textarea>
+<div id='msg'><div class='spin'></div><div id='mt'>Connecting to VS Code...</div><div id='mb'><button id='rc'>Reconnect</button><button id='rs'>Restart VS Code</button></div></div>
+<div id='toast'></div>
+<button id='tab'>&#9650;</button>
 <div id='bar'>
-<button id='bkb'>Kbd</button>
+<button id='bhide'>&#9660;</button>
+<button id='bkb'>&#9000;</button>
+<button id='bmode'>Scroll</button>
+<button id='brt'>Right-click</button>
+<div class='sep'></div>
 <button data-k='ff1b'>Esc</button>
 <button data-k='ff09'>Tab</button>
 <button data-m='ctrl'>Ctrl</button>
 <button data-m='alt'>Alt</button>
 <button data-m='shift'>Shift</button>
+<div class='sep'></div>
 <button data-k='ff51'>&larr;</button>
 <button data-k='ff52'>&uarr;</button>
 <button data-k='ff54'>&darr;</button>
 <button data-k='ff53'>&rarr;</button>
+<div class='sep'></div>
 <button data-c='ctrl+shift+p'>Palette</button>
 <button data-c='ctrl+p'>Open</button>
 <button data-c='ctrl+s'>Save</button>
 <button data-c='ctrl+b'>Sidebar</button>
 <button data-c='ctrl+`'>Terminal</button>
+<button data-c='ctrl+f'>Find</button>
 <button data-c='ctrl+z'>Undo</button>
 <button data-c='ctrl+/'>Comment</button>
-<button id='bscale'>UI 1</button>
+<div class='sep'></div>
+<button id='bcopy'>Copy</button>
+<button id='bpaste'>Paste</button>
+<button data-c='ctrl+-'>A-</button>
+<button data-c='ctrl+='>A+</button>
+<div class='sep'></div>
+<button id='bq'>Sharp</button>
+<button id='bui'>UI 80%</button>
 </div>
 <script type='module'>
 import RFB from './core/rfb.js';
+
 const A = window.Android;
 const $ = (id) => document.getElementById(id);
 const url = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/websockify';
+const unit = () => (A ? A.getDensity() * A.getQ() : 1);
+const kfac = () => (A ? 50 / (57 * Math.max(A.getScaleFactor(), 0.5)) : 0.5);
+const UIS = [0.6, 0.7, 0.8, 1.0, 1.2, 1.5];
+const QS = [1.0, 0.75, 0.5];
+const QN = ['Sharp', 'Balanced', 'Fast'];
 const mod = { ctrl: [0xffe3, false], alt: [0xffe9, false], shift: [0xffe1, false] };
-let rfb = null;
-let ever = false;
+const special = { Backspace: 0xff08, Enter: 0xff0d, Tab: 0xff09, Escape: 0xff1b, ArrowLeft: 0xff51, ArrowUp: 0xff52, ArrowRight: 0xff53, ArrowDown: 0xff54, Delete: 0xffff, Home: 0xff50, End: 0xff57, PageUp: 0xff55, PageDown: 0xff56 };
+for (let i = 1; i <= 12; i++) special['F' + i] = 0xffbd + i;
+
+let rfb = null, ever = false, rightNext = false, kbOn = false, mode = 'scroll', tt = 0;
+try { mode = localStorage.getItem('mode') || 'scroll'; } catch (e) {}
+const kb = $('kb');
+const scr = $('screen');
+
+function toast(m) {
+  const el = $('toast');
+  el.textContent = m;
+  el.classList.add('show');
+  clearTimeout(tt);
+  tt = setTimeout(() => el.classList.remove('show'), 1500);
+}
+function showMsg(text, buttons) {
+  $('mt').textContent = text;
+  $('mb').style.display = buttons ? 'flex' : 'none';
+  $('msg').style.display = 'flex';
+}
 
 function connect() {
-  rfb = new RFB($('screen'), url);
+  rfb = new RFB(scr, url);
   rfb.resizeSession = true;
   rfb.scaleViewport = false;
   rfb.clipViewport = false;
-  rfb.addEventListener('connect', () => { ever = true; $('msg').style.display = 'none'; });
+  rfb.focusOnClick = false;
+  rfb.showDotCursor = false;
+  rfb.qualityLevel = 8;
+  rfb.compressionLevel = 2;
+  rfb.addEventListener('connect', () => { ever = true; $('msg').style.display = 'none'; kb.focus(); });
   rfb.addEventListener('disconnect', () => {
-    if (!ever) { setTimeout(connect, 2000); } else { $('msg').style.display = 'flex'; }
+    if (!ever) { setTimeout(connect, 2000); } else { showMsg('Disconnected', true); }
   });
+  rfb.addEventListener('clipboard', (e) => { if (A && A.setClipboard) A.setClipboard(e.detail.text); });
 }
 connect();
-$('rc').onclick = () => { $('msg').style.display = 'none'; connect(); };
-$('rs').onclick = () => { if (A) { A.restart(); } else { location.reload(); } };
+$('rc').onclick = () => { ever = false; showMsg('Connecting to VS Code...', false); connect(); };
+$('rs').onclick = () => { showMsg('Restarting VS Code...', false); if (A) { A.restart(); } else { location.reload(); } };
 
+// ---------- keys ----------
 function refresh() {
   document.querySelectorAll('[data-m]').forEach((b) => b.classList.toggle('on', mod[b.dataset.m][1]));
+  $('brt').classList.toggle('on', rightNext);
 }
-function press(sym) {
+function pressMods(sym, c, a, s) {
   if (!rfb) return;
-  const on = Object.values(mod).filter((m) => m[1]);
-  on.forEach((m) => rfb.sendKey(m[0], null, true));
+  const on = [];
+  if (c) on.push(mod.ctrl[0]);
+  if (a) on.push(mod.alt[0]);
+  if (s) on.push(mod.shift[0]);
+  on.forEach((m) => rfb.sendKey(m, null, true));
   rfb.sendKey(sym, null, true);
   rfb.sendKey(sym, null, false);
-  on.reverse().forEach((m) => rfb.sendKey(m[0], null, false));
-  for (const k in mod) mod[k][1] = false;
-  refresh();
+  on.reverse().forEach((m) => rfb.sendKey(m, null, false));
 }
+function clearSticky() { for (const k in mod) mod[k][1] = false; refresh(); }
+function press(sym) { pressMods(sym, mod.ctrl[1], mod.alt[1], mod.shift[1]); clearSticky(); }
 function combo(c) {
   const parts = c.split('+');
   let key = parts.pop();
@@ -79,30 +165,84 @@ function combo(c) {
   press(key.codePointAt(0));
 }
 
-const kb = $('kb');
+// ---------- toolbar ----------
+function setMode(m) {
+  mode = m;
+  try { localStorage.setItem('mode', m); } catch (e) {}
+  $('bmode').textContent = m === 'scroll' ? 'Scroll' : 'Select';
+}
+setMode(mode);
+
+let ui = A ? A.getUi() : 0.8;
+let q = A ? A.getQ() : 1.0;
+function labels() {
+  $('bui').textContent = 'UI ' + Math.round(ui * 100) + '%';
+  const qi = QS.findIndex((v) => Math.abs(v - q) < 0.01);
+  $('bq').textContent = QN[qi < 0 ? 0 : qi];
+}
+labels();
+
 $('bar').addEventListener('mousedown', (e) => e.preventDefault());
 $('bar').addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (!b) return;
-  if (b.id === 'bkb') { if (document.activeElement === kb) { kb.blur(); } else { kb.focus(); } return; }
-  if (b.dataset.k) press(parseInt(b.dataset.k, 16));
-  else if (b.dataset.m) { mod[b.dataset.m][1] = !mod[b.dataset.m][1]; refresh(); }
-  else if (b.dataset.c) combo(b.dataset.c);
+  if (b.dataset.k) { press(parseInt(b.dataset.k, 16)); return; }
+  if (b.dataset.m) { mod[b.dataset.m][1] = !mod[b.dataset.m][1]; refresh(); return; }
+  if (b.dataset.c) { combo(b.dataset.c); return; }
+  switch (b.id) {
+    case 'bhide': document.body.classList.add('nobar'); break;
+    case 'bkb':
+      kbOn = !kbOn;
+      kb.inputMode = kbOn ? 'text' : 'none';
+      kb.blur();
+      kb.focus();
+      b.classList.toggle('on', kbOn);
+      break;
+    case 'bmode':
+      setMode(mode === 'scroll' ? 'select' : 'scroll');
+      toast(mode === 'scroll' ? 'Drag scrolls. Long-press then drag selects.' : 'Drag selects. Two fingers scroll.');
+      break;
+    case 'brt': rightNext = !rightNext; refresh(); if (rightNext) toast('Next tap is a right-click'); break;
+    case 'bcopy': combo('ctrl+c'); toast('Copied'); break;
+    case 'bpaste': {
+      const t = A && A.getClipboard ? A.getClipboard() : '';
+      if (!t) { toast('Clipboard is empty'); break; }
+      if (rfb) rfb.clipboardPasteFrom(t);
+      setTimeout(() => combo('ctrl+v'), 150);
+      break;
+    }
+    case 'bui': {
+      const i = UIS.findIndex((v) => Math.abs(v - ui) < 0.01);
+      ui = UIS[(i + 1) % UIS.length];
+      labels();
+      if (A) { showMsg('Applying UI size...', false); A.setUi(String(ui)); }
+      break;
+    }
+    case 'bq': {
+      const i = QS.findIndex((v) => Math.abs(v - q) < 0.01);
+      q = QS[(i + 1) % QS.length];
+      labels();
+      if (A) { showMsg('Applying quality...', false); A.setQ(String(q)); }
+      break;
+    }
+  }
 });
+$('tab').onclick = () => document.body.classList.remove('nobar');
 
-const scales = [0.8, 1.0, 1.25, 1.5, 2.0];
-let si = 1;
-if (A) { const i = scales.indexOf(parseFloat(A.getScale())); if (i >= 0) si = i; }
-$('bscale').textContent = 'UI ' + scales[si];
-$('bscale').onclick = () => {
-  si = (si + 1) % scales.length;
-  $('bscale').textContent = 'UI ' + scales[si];
-  if (A) A.setScale(String(scales[si]));
-};
-
-const special = { Backspace: 0xff08, Enter: 0xff0d, Tab: 0xff09, Escape: 0xff1b, ArrowLeft: 0xff51, ArrowUp: 0xff52, ArrowRight: 0xff53, ArrowDown: 0xff54, Delete: 0xffff, Home: 0xff50, End: 0xff57, PageUp: 0xff55, PageDown: 0xff56 };
+// ---------- keyboard (soft + physical) ----------
 kb.addEventListener('keydown', (e) => {
-  if (special[e.key]) { press(special[e.key]); e.preventDefault(); }
+  const sym = special[e.key];
+  if (sym) {
+    pressMods(sym, e.ctrlKey || mod.ctrl[1], e.altKey || mod.alt[1], e.shiftKey || mod.shift[1]);
+    clearSticky();
+    e.preventDefault();
+    return;
+  }
+  if ((e.ctrlKey || e.altKey || e.metaKey) && e.key.length === 1) {
+    pressMods(e.key.toLowerCase().codePointAt(0), e.ctrlKey || mod.ctrl[1], e.altKey || mod.alt[1], e.shiftKey || mod.shift[1]);
+    clearSticky();
+    e.preventDefault();
+  }
 });
 kb.addEventListener('input', (e) => {
   const t = kb.value;
@@ -113,5 +253,124 @@ kb.addEventListener('input', (e) => {
     press(cp < 256 ? cp : 0x1000000 + cp);
   }
 });
+
+// ---------- touch: scroll with momentum, tap, long-press select, pinch zoom ----------
+function canvas() { return scr.querySelector('canvas'); }
+function mouse(type, x, y, btn, held) {
+  const c = canvas();
+  if (!c) return;
+  c.dispatchEvent(new MouseEvent(type, { clientX: x, clientY: y, button: btn, buttons: held, bubbles: true, cancelable: true, view: window }));
+}
+function wheel(x, y, dx, dy) {
+  const c = canvas();
+  if (!c) return;
+  c.dispatchEvent(new WheelEvent('wheel', { clientX: x, clientY: y, deltaX: dx, deltaY: dy, deltaMode: 0, bubbles: true, cancelable: true }));
+}
+function dot(x, y) {
+  const d = document.createElement('div');
+  d.className = 'dot';
+  d.style.left = x + 'px';
+  d.style.top = y + 'px';
+  scr.appendChild(d);
+  setTimeout(() => d.remove(), 400);
+}
+let t = null, pinch = null, fling = 0;
+function startFling(x, y, v) {
+  cancelAnimationFrame(fling);
+  const step = () => {
+    if (Math.abs(v) < 0.05) return;
+    wheel(x, y, 0, -v * 16 * kfac());
+    v *= 0.94;
+    fling = requestAnimationFrame(step);
+  };
+  fling = requestAnimationFrame(step);
+}
+function dist(e) {
+  const a = e.touches[0], b = e.touches[1];
+  return Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+}
+
+scr.addEventListener('touchstart', (e) => {
+  if (mode !== 'scroll') return;
+  e.preventDefault();
+  e.stopPropagation();
+  cancelAnimationFrame(fling);
+  if (e.touches.length === 2) {
+    pinch = { d: dist(e) };
+    if (t) { clearTimeout(t.timer); t = null; }
+    return;
+  }
+  if (e.touches.length !== 1) return;
+  const p = e.touches[0];
+  t = { x: p.clientX, y: p.clientY, sx: p.clientX, sy: p.clientY, t0: Date.now(), tl: Date.now(), v: 0, moved: false, drag: false };
+  t.timer = setTimeout(() => {
+    if (t && !t.moved) {
+      t.drag = true;
+      try { navigator.vibrate(15); } catch (err) {}
+      mouse('mousemove', t.x, t.y, 0, 0);
+      mouse('mousedown', t.x, t.y, 0, 1);
+      dot(t.x, t.y);
+    }
+  }, 450);
+}, { capture: true, passive: false });
+
+scr.addEventListener('touchmove', (e) => {
+  if (mode !== 'scroll') return;
+  e.preventDefault();
+  e.stopPropagation();
+  if (pinch && e.touches.length === 2) {
+    const d = dist(e);
+    const r = d / pinch.d;
+    if (r > 1.25) { combo('ctrl+='); pinch.d = d; }
+    else if (r < 0.8) { combo('ctrl+-'); pinch.d = d; }
+    return;
+  }
+  if (!t || e.touches.length !== 1) return;
+  const p = e.touches[0];
+  if (t.drag) {
+    mouse('mousemove', p.clientX, p.clientY, 0, 1);
+    t.x = p.clientX;
+    t.y = p.clientY;
+    return;
+  }
+  if (!t.moved && Math.hypot(p.clientX - t.sx, p.clientY - t.sy) < 10 * unit()) return;
+  t.moved = true;
+  clearTimeout(t.timer);
+  const dx = p.clientX - t.x, dy = p.clientY - t.y;
+  const now = Date.now();
+  const dt = Math.max(now - t.tl, 1);
+  t.v = 0.7 * t.v + 0.3 * (dy / dt);
+  t.tl = now;
+  wheel(p.clientX, p.clientY, -dx * kfac(), -dy * kfac());
+  t.x = p.clientX;
+  t.y = p.clientY;
+}, { capture: true, passive: false });
+
+function endTouch(e) {
+  if (mode !== 'scroll') return;
+  e.preventDefault();
+  e.stopPropagation();
+  if (pinch) { if (e.touches.length < 2) pinch = null; t = null; return; }
+  if (!t) return;
+  clearTimeout(t.timer);
+  const ct = e.changedTouches[0];
+  const x = ct ? ct.clientX : t.x, y = ct ? ct.clientY : t.y;
+  if (t.drag) {
+    mouse('mouseup', x, y, 0, 0);
+  } else if (!t.moved) {
+    const btn = rightNext ? 2 : 0;
+    rightNext = false;
+    refresh();
+    dot(x, y);
+    mouse('mousemove', x, y, 0, 0);
+    mouse('mousedown', x, y, btn, btn === 2 ? 2 : 1);
+    mouse('mouseup', x, y, btn, 0);
+  } else if (Math.abs(t.v) > 0.3 && Date.now() - t.tl < 80) {
+    startFling(x, y, t.v);
+  }
+  t = null;
+}
+scr.addEventListener('touchend', endTouch, { capture: true, passive: false });
+scr.addEventListener('touchcancel', endTouch, { capture: true, passive: false });
 </script>
 </body></html>

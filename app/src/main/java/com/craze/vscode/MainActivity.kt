@@ -2,11 +2,14 @@ package com.craze.vscode
 
 import android.Manifest
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Color
+import android.graphics.Rect
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
@@ -27,6 +30,8 @@ import android.widget.TextView
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Locale
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 class MainActivity : Activity() {
     private val bg = Color.parseColor("#1e1e1e")
@@ -79,10 +84,38 @@ class MainActivity : Activity() {
 
     /** Exposed to phone.html as window.Android */
     inner class Bridge {
-        @JavascriptInterface fun getScale(): String = prefs().getFloat("scale", 1.0f).toString()
-        @JavascriptInterface fun setScale(v: String) {
-            prefs().edit().putFloat("scale", (v.toFloatOrNull() ?: 1.0f).coerceIn(0.6f, 3.0f)).apply()
+        @JavascriptInterface fun getDensity(): Float = resources.displayMetrics.density
+        @JavascriptInterface fun getW(): Int = if (web.width > 0) web.width else resources.displayMetrics.widthPixels
+        @JavascriptInterface fun getUi(): Float = prefs().getFloat("ui", 0.8f)
+        @JavascriptInterface fun getQ(): Float = prefs().getFloat("q", 1.0f)
+        @JavascriptInterface fun getScaleFactor(): Float = getUi() * getDensity() * getQ()
+        @JavascriptInterface fun setUi(v: String) {
+            prefs().edit().putFloat("ui", (v.toFloatOrNull() ?: 0.8f).coerceIn(0.4f, 2.0f)).apply()
             restart()
+        }
+        @JavascriptInterface fun setQ(v: String) {
+            prefs().edit().putFloat("q", (v.toFloatOrNull() ?: 1.0f).coerceIn(0.4f, 1.0f)).apply()
+            restart()
+        }
+        @JavascriptInterface fun getClipboard(): String {
+            var s = ""
+            val latch = CountDownLatch(1)
+            runOnUiThread {
+                try {
+                    val cm = getSystemService(ClipboardManager::class.java)
+                    s = cm.primaryClip?.getItemAt(0)?.coerceToText(this@MainActivity)?.toString() ?: ""
+                } catch (e: Exception) { }
+                latch.countDown()
+            }
+            latch.await(1, TimeUnit.SECONDS)
+            return s
+        }
+        @JavascriptInterface fun setClipboard(t: String) {
+            runOnUiThread {
+                try {
+                    getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("vscode", t))
+                } catch (e: Exception) { }
+            }
         }
         @JavascriptInterface fun restart() = this@MainActivity.restart()
     }
@@ -98,8 +131,11 @@ class MainActivity : Activity() {
         web = WebView(this).apply {
             visibility = View.INVISIBLE
             setBackgroundColor(bg)
+            overScrollMode = View.OVER_SCROLL_NEVER
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
+            settings.useWideViewPort = true
+            settings.loadWithOverviewMode = false
             settings.setSupportZoom(false)
             webViewClient = WebViewClient()
             webChromeClient = WebChromeClient()
@@ -219,11 +255,37 @@ class MainActivity : Activity() {
         root.addView(holder, FrameLayout.LayoutParams(match, match))
         setContentView(root)
         fit()
+        hookKeyboard(root)
 
         requestPermissions(
             arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE), 1
         )
         Thread { boot() }.start()
+    }
+
+    /** Lifts the editor above the soft keyboard (works with the hidden navigation bar). */
+    private fun hookKeyboard(root: FrameLayout) {
+        val decor = window.decorView
+        decor.viewTreeObserver.addOnGlobalLayoutListener {
+            val r = Rect()
+            decor.getWindowVisibleDisplayFrame(r)
+            val h = decor.height
+            val kb = (h - r.bottom).coerceAtLeast(0)
+            val pad = if (web.visibility == View.VISIBLE && kb > h * 0.15) kb else 0
+            if (root.paddingBottom != pad) root.setPadding(0, 0, 0, pad)
+        }
+    }
+
+    private fun immersive() {
+        window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+            View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or
+            View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+            View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && web.visibility == View.VISIBLE) immersive()
     }
 
     /** Keeps the setup card readable on tablets and hides the logo block in landscape. */
@@ -239,6 +301,8 @@ class MainActivity : Activity() {
     override fun onConfigurationChanged(c: Configuration) {
         super.onConfigurationChanged(c)
         fit()
+        // re-fit the pixel-perfect viewport after rotation
+        web.postDelayed({ web.evaluateJavascript("window.applyViewport && window.applyViewport()", null) }, 400)
     }
 
     private fun setPct(p: Float) {
@@ -325,6 +389,7 @@ class MainActivity : Activity() {
                     setPct(100f)
                     holder.visibility = View.GONE
                     web.visibility = View.VISIBLE
+                    immersive()
                     web.loadUrl(pageUrl)
                 }
                 return

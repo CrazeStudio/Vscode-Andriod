@@ -8,8 +8,15 @@ import java.net.URL
 object Installer {
     const val PORT = 6080
 
+    /** Bump when setup.sh gains new packages so existing installs update themselves. */
+    const val SETUP_VERSION = "2"
+
     fun rootfs(c: Context) = File(c.filesDir, "rootfs")
-    fun ready(c: Context) = File(rootfs(c), "opt/.vscode_ready").exists()
+
+    fun ready(c: Context): Boolean {
+        val f = File(rootfs(c), "opt/.vscode_ready")
+        return f.exists() && f.readText().trim() == SETUP_VERSION
+    }
 
     private fun asset(c: Context, name: String) = c.assets.open(name).bufferedReader().use { it.readText() }
 
