@@ -8,6 +8,11 @@ export VSCODE_GALLERY_ITEM_URL=https://open-vsx.org/vscode/item
 export VSCODE_GALLERY_EXTENSION_URL_TEMPLATE='https://open-vsx.org/vscode/gallery/{publisher}/{name}/latest'
 export VSCODE_GALLERY_RESOURCE_URL_TEMPLATE='https://open-vsx.org/vscode/unpkg/{publisher}/{name}/{version}/{path}'
 SCALE="${SCALE:-1.5}"
+GEOMETRY="${GEOMETRY:-1280x720}"
+if [[ ! "$GEOMETRY" =~ ^[0-9]+x[0-9]+$ ]]; then
+  echo "Invalid VNC geometry: $GEOMETRY" >&2
+  exit 1
+fi
 
 if [ "$(dpkg --print-architecture)" != arm64 ] || ! command -v codium >/dev/null 2>&1; then
   echo 'VSCodium is not installed for ARM64. Return to the app setup screen and retry installation.' >&2
@@ -45,7 +50,7 @@ fi
 # The previous wrapper default disabled extension updates; migrate only that exact setting.
 sed -i 's/"extensions.autoUpdate"[[:space:]]*:[[:space:]]*false/"extensions.autoUpdate": true/' "$SET"
 
-Xtigervnc :1 -geometry 1280x720 -depth 24 -SecurityTypes None -localhost yes -rfbport 5901 -AlwaysShared -ac >/tmp/vnc.log 2>&1 &
+Xtigervnc :1 -geometry "$GEOMETRY" -depth 24 -SecurityTypes None -localhost yes -rfbport 5901 -AlwaysShared -ac >/tmp/vnc.log 2>&1 &
 for i in $(seq 1 40); do [ -S /tmp/.X11-unix/X1 ] && break; sleep 0.5; done
 
 websockify --web /usr/share/novnc 6080 127.0.0.1:5901 >/tmp/ws.log 2>&1 &

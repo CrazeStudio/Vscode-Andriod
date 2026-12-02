@@ -39,8 +39,19 @@ class VsCodeService : Service() {
         val p = getSharedPreferences("s", Context.MODE_PRIVATE)
         // VSCodium UI scale = user UI size x screen density x render quality, so text is crisp and a sensible size.
         val scale = p.getFloat("ui", 0.8f) * resources.displayMetrics.density * p.getFloat("q", 1.0f)
+        val metrics = resources.displayMetrics
+        val screenWidth = metrics.widthPixels.coerceAtLeast(320)
+        val screenHeight = metrics.heightPixels.coerceAtLeast(320)
+        val longestEdge = maxOf(screenWidth, screenHeight)
+        // Start close to the current phone orientation; noVNC can still resize the session after rotation.
+        val geometryScale = minOf(1f, 1600f / longestEdge)
+        val geometry = "${(screenWidth * geometryScale).toInt().coerceAtLeast(320)}x${(screenHeight * geometryScale).toInt().coerceAtLeast(320)}"
         val log = File(filesDir, "server.log").apply { writeText("") }
-        val pr = Proot.builder(this, "/opt/start.sh", mapOf("SCALE" to String.format(Locale.US, "%.3f", scale))).start()
+        val env = mapOf(
+            "SCALE" to String.format(Locale.US, "%.3f", scale),
+            "GEOMETRY" to geometry
+        )
+        val pr = Proot.builder(this, "/opt/start.sh", env).start()
         proc = pr
         Thread {
             try { pr.inputStream.bufferedReader().forEachLine { log.appendText(it + "\n") } } catch (_: Exception) {}

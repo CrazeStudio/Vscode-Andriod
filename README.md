@@ -13,9 +13,9 @@ WebView ← phone.html (touch, keyboard, shortcuts, UI scale)
 
 ## Setup and updates
 
-On first launch, the app downloads the Ubuntu ARM64 base rootfs and verifies it against the SHA-256 sum generated from Ubuntu's `SHA256SUMS`. The setup script checks that the guest architecture is `arm64`, resolves the latest stable VSCodium release from the official GitHub Releases API, selects only its ARM64 Debian package, and verifies the package size and SHA-256 digest before passing it to `apt`. The package's Debian identity and architecture are checked as well. Interrupted or invalid downloads are rejected and can be retried from the setup screen.
+On first launch, the app downloads the Ubuntu ARM64 base rootfs and verifies it against the SHA-256 sum generated from Ubuntu's `SHA256SUMS`. Extraction checks the essential Ubuntu files rather than treating Android `tar`'s non-zero warning status alone as proof of failure; tar output is included in setup logs. A failed extraction keeps the checksum-verified archive for Retry and removes the partial staging tree. The setup script checks that the guest architecture is `arm64`, resolves the latest stable VSCodium release from the official GitHub Releases API, selects only its ARM64 Debian package, and verifies the package size and SHA-256 digest before passing it to `apt`. The package's Debian identity and architecture are checked as well. Interrupted or invalid downloads are rejected and can be retried from the setup screen.
 
-On an existing installation, the setup version change causes the migration to run automatically. VSCodium is installed and verified before any previously installed Microsoft `code` package is removed. Existing user settings remain in `/root/.vscode-data`, and extensions remain in `/root/.vscode/extensions`; both paths persist in the app's bound home directory across restarts. The VNC resolution and noVNC/WebView display path are unchanged.
+On an existing installation, the setup version change causes the migration to run automatically. VSCodium is installed and verified before any previously installed Microsoft `code` package is removed. Existing user settings remain in `/root/.vscode-data`, and extensions remain in `/root/.vscode/extensions`; both paths persist in the app's bound home directory across restarts. The VNC desktop starts with a resolution matched to the phone's current orientation (capped to limit resource use), and noVNC can resize the session after rotation; the WebView also reapplies its pixel-aware viewport on resize.
 
 VSCodium is configured to use the Open VSX registry. It is independent of Microsoft's Visual Studio Marketplace. Some extensions are missing from Open VSX, and certain Microsoft extensions or services may be unavailable or incompatible because they require Microsoft-specific licensing, APIs, authentication, or proprietary services. See [VSCodium's extension compatibility notes](https://github.com/VSCodium/vscodium/blob/master/docs/extensions-compatibility.md) before relying on a particular extension.
 
@@ -33,7 +33,8 @@ The GitHub Actions workflow performs these preparation steps, builds the debug A
 
 ## Phone tips
 
-- Landscape with a Bluetooth keyboard works best. The bottom toolbar includes Esc, Tab, Ctrl, Alt, Shift, arrows, and common editor shortcuts.
+- Portrait and landscape are supported; the VNC desktop starts in the current orientation and adapts when the phone rotates. Landscape with a Bluetooth keyboard remains the most comfortable setup for long coding sessions.
+- The bottom toolbar includes Esc, Tab, Ctrl, Alt, Shift, arrows, and common editor shortcuts. Use **Hide bar** in the toolbar's More sheet to reclaim screen height; tap the floating arrow to restore it.
 - Use the toolbar's **Open Folder** action (`Ctrl+K`, then `Ctrl+O`) to open a project.
 - Shared phone storage is mounted at `/sdcard` inside Ubuntu. Grant Android storage access to use it.
 - The interface-size and quality controls restart VSCodium. Logs are written to the app's `server.log` file.
