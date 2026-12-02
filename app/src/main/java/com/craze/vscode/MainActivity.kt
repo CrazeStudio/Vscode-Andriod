@@ -4,27 +4,52 @@ import android.Manifest
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.content.res.ColorStateList
+import android.content.res.Configuration
 import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.Button
 import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
 import java.net.HttpURLConnection
 import java.net.URL
 
 class MainActivity : Activity() {
+    private val bg = Color.parseColor("#1e1e1e")
+    private val card = Color.parseColor("#252526")
+    private val blue = Color.parseColor("#007ACC")
+
     private lateinit var web: WebView
+    private lateinit var holder: FrameLayout
+    private lateinit var panel: LinearLayout
+    private lateinit var header: LinearLayout
+    private lateinit var stepText: TextView
+    private lateinit var percentText: TextView
+    private lateinit var bar: ProgressBar
+    private lateinit var logScroll: ScrollView
     private lateinit var logView: TextView
-    private lateinit var scroll: ScrollView
+    private lateinit var retry: Button
     private val pageUrl = "http://127.0.0.1:${Installer.PORT}/phone.html"
+    private var cur = 0f
+    private var stageMax = 0f
+    private var lineCount = 0
 
     private fun prefs() = getSharedPreferences("s", Context.MODE_PRIVATE)
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+    private fun rounded(color: Int, r: Int) = GradientDrawable().apply { setColor(color); cornerRadius = dp(r).toFloat() }
 
     /** Exposed to phone.html as window.Android */
     inner class Bridge {
@@ -39,14 +64,14 @@ class MainActivity : Activity() {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        val root = FrameLayout(this).apply { setBackgroundColor(Color.parseColor("#1e1e1e")) }
-        logView = TextView(this).apply {
-            setTextColor(Color.LTGRAY); textSize = 12f; setPadding(24, 48, 24, 24); text = "Starting VS Code...\n"
-        }
-        scroll = ScrollView(this).apply { addView(logView) }
+        window.statusBarColor = bg
+        window.navigationBarColor = bg
+
+        val root = FrameLayout(this).apply { setBackgroundColor(bg) }
+
         web = WebView(this).apply {
             visibility = View.INVISIBLE
-            setBackgroundColor(Color.parseColor("#1e1e1e"))
+            setBackgroundColor(bg)
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.setSupportZoom(false)
@@ -54,28 +79,174 @@ class MainActivity : Activity() {
             webChromeClient = WebChromeClient()
             addJavascriptInterface(Bridge(), "Android")
         }
+
+        // ---- setup screen ----
+        val badge = TextView(this).apply {
+            text = "</>"
+            setTextColor(Color.WHITE)
+            textSize = 26f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            background = rounded(blue, 18)
+        }
+        val title = TextView(this).apply {
+            text = "VS Code"
+            setTextColor(Color.WHITE)
+            textSize = 22f
+            typeface = Typeface.DEFAULT_BOLD
+        }
+        header = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            addView(badge, LinearLayout.LayoutParams(dp(72), dp(72)))
+            addView(title, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) })
+        }
+        stepText = TextView(this).apply {
+            text = "Preparing..."
+            setTextColor(Color.parseColor("#CCCCCC"))
+            textSize = 15f
+            gravity = Gravity.CENTER
+        }
+        bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 1000
+            progress = 0
+            progressTintList = ColorStateList.valueOf(blue)
+            progressBackgroundTintList = ColorStateList.valueOf(Color.parseColor("#3C3C3C"))
+        }
+        percentText = TextView(this).apply {
+            text = "0%"
+            setTextColor(Color.parseColor("#888888"))
+            textSize = 12f
+            gravity = Gravity.END
+        }
+        logView = TextView(this).apply {
+            setTextColor(Color.parseColor("#9DA5B4"))
+            textSize = 11f
+            typeface = Typeface.MONOSPACE
+            setTextIsSelectable(true)
+        }
+        logScroll = ScrollView(this).apply {
+            background = rounded(card, 10)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            addView(logView)
+        }
+        retry = Button(this).apply {
+            text = "Retry"
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            background = rounded(blue, 10)
+            visibility = View.GONE
+            setOnClickListener {
+                visibility = View.GONE
+                logView.text = ""
+                lineCount = 0
+                stepText.setTextColor(Color.parseColor("#CCCCCC"))
+                Thread { boot() }.start()
+            }
+        }
+        val footer = TextView(this).apply {
+            text = "First launch only - about 2 GB - keep the app open"
+            setTextColor(Color.parseColor("#777777"))
+            textSize = 11f
+            gravity = Gravity.CENTER
+        }
+
+        val wrap = ViewGroup.LayoutParams.WRAP_CONTENT
+        val match = ViewGroup.LayoutParams.MATCH_PARENT
+        panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(24), dp(20), dp(16))
+            addView(header, LinearLayout.LayoutParams(match, wrap))
+            addView(stepText, LinearLayout.LayoutParams(match, wrap).apply { topMargin = dp(8) })
+            addView(bar, LinearLayout.LayoutParams(match, dp(8)).apply { topMargin = dp(14) })
+            addView(percentText, LinearLayout.LayoutParams(match, wrap).apply { topMargin = dp(4) })
+            addView(logScroll, LinearLayout.LayoutParams(match, 0, 1f).apply { topMargin = dp(12) })
+            addView(retry, LinearLayout.LayoutParams(match, dp(46)).apply { topMargin = dp(12) })
+            addView(footer, LinearLayout.LayoutParams(match, wrap).apply { topMargin = dp(10) })
+        }
+        holder = FrameLayout(this)
+        holder.addView(panel, FrameLayout.LayoutParams(match, match, Gravity.CENTER_HORIZONTAL))
+
         root.addView(web)
-        root.addView(scroll)
+        root.addView(holder, FrameLayout.LayoutParams(match, match))
         setContentView(root)
+        fit()
+
         requestPermissions(
             arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE), 1
         )
         Thread { boot() }.start()
     }
 
-    private fun log(s: String) = runOnUiThread {
-        logView.append(s + "\n")
-        scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+    /** Keeps the setup card readable on tablets and hides the logo block in landscape. */
+    private fun fit() {
+        val dm = resources.displayMetrics
+        val lp = panel.layoutParams as FrameLayout.LayoutParams
+        lp.width = minOf(dm.widthPixels, dp(560))
+        lp.gravity = Gravity.CENTER_HORIZONTAL
+        panel.layoutParams = lp
+        header.visibility = if (dm.widthPixels > dm.heightPixels) View.GONE else View.VISIBLE
+    }
+
+    override fun onConfigurationChanged(c: Configuration) {
+        super.onConfigurationChanged(c)
+        fit()
+    }
+
+    private fun setPct(p: Float) {
+        bar.progress = (p * 10).toInt()
+        percentText.text = "${p.toInt()}%"
+    }
+
+    private fun stage(text: String, from: Float, to: Float) {
+        cur = from
+        stageMax = to
+        runOnUiThread { stepText.text = text; setPct(from) }
+    }
+
+    private fun log(s: String) {
+        when {
+            s.startsWith("Downloading Ubuntu") -> stage("Downloading Ubuntu system", 1f, 25f)
+            s.startsWith("Extracting") -> stage("Unpacking system files", 26f, 32f)
+            s.startsWith("First-time setup") -> stage("Preparing installer", 33f, 35f)
+            s.startsWith("== apt update") -> stage("Updating package lists", 36f, 44f)
+            s.startsWith("== base packages") -> stage("Installing desktop components", 45f, 74f)
+            s.startsWith("== VS Code") -> stage("Installing VS Code", 75f, 94f)
+            s.startsWith("== setup complete") -> stage("Starting VS Code", 96f, 99f)
+        }
+        val t = s.trim()
+        val dl = if (t.endsWith("%")) t.dropLast(1).toIntOrNull() else null
+        runOnUiThread {
+            if (dl != null) {
+                setPct(1f + dl * 0.24f)
+                return@runOnUiThread
+            }
+            if (cur < stageMax) { cur += 0.05f; setPct(cur) }
+            logView.append(s + "\n")
+            if (++lineCount > 300) {
+                logView.text = logView.text.toString().lines().takeLast(200).joinToString("\n")
+                lineCount = 200
+            }
+            logScroll.post { logScroll.fullScroll(View.FOCUS_DOWN) }
+        }
+    }
+
+    private fun showError(msg: String) = runOnUiThread {
+        stepText.text = "Setup stopped"
+        stepText.setTextColor(Color.parseColor("#F48771"))
+        logView.append(msg + "\n")
+        logScroll.post { logScroll.fullScroll(View.FOCUS_DOWN) }
+        retry.visibility = View.VISIBLE
     }
 
     private fun boot() {
         try {
-            Installer.prepare(this, ::log)
+            Installer.prepare(this) { log(it) }
             if (!Installer.ready(this)) runSetup()
             startServer()
             waitServer()
         } catch (e: Exception) {
-            log("ERROR: ${e.message}")
+            showError("ERROR: ${e.message}")
         }
     }
 
@@ -84,7 +255,7 @@ class MainActivity : Activity() {
         val p = Proot.builder(this, "/opt/setup.sh").start()
         p.inputStream.bufferedReader().forEachLine { log(it) }
         val rc = p.waitFor()
-        check(Installer.ready(this)) { "Setup did not finish (exit $rc). Check your connection and reopen the app." }
+        check(Installer.ready(this)) { "Setup did not finish (exit $rc). Check your connection, then tap Retry." }
     }
 
     private fun startServer() {
@@ -99,10 +270,12 @@ class MainActivity : Activity() {
     } catch (e: Exception) { false }
 
     private fun waitServer() {
+        stage("Starting VS Code", 96f, 99f)
         repeat(180) {
             if (isUp()) {
                 runOnUiThread {
-                    scroll.visibility = View.GONE
+                    setPct(100f)
+                    holder.visibility = View.GONE
                     web.visibility = View.VISIBLE
                     web.loadUrl(pageUrl)
                 }
@@ -110,7 +283,7 @@ class MainActivity : Activity() {
             }
             Thread.sleep(1000)
         }
-        log("Server did not start. See files/server.log")
+        showError("Server did not start. See files/server.log")
     }
 
     fun restart() {
