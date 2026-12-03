@@ -1,9 +1,9 @@
 #!/bin/bash
-# Usage: setup.sh web|desktop   (runs inside the Ubuntu arm64 rootfs under proot; safe to run again)
+# Usage: PART=web|desktop setup.sh   (runs inside the Ubuntu arm64 rootfs under proot; safe to run again)
 # web     = code-server only (small and quick, the default mode)
 # desktop = VNC display + the real VS Code desktop app (installed only when you switch to Desktop mode)
 set -e
-PART="${1:-web}"
+PART="${PART:-${1:-web}}"
 export DEBIAN_FRONTEND=noninteractive HOME=/root LANG=C.UTF-8
 
 echo 'APT::Sandbox::User "root";' > /etc/apt/apt.conf.d/99android
