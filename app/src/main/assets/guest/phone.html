@@ -106,7 +106,7 @@ body.nobar #toast{bottom:calc(20*var(--u))}
   <div class='badge'>&lt;/&gt;</div>
   <div class='spin'></div>
   <div id='mt'>Connecting to VS Code...</div>
-  <div id='mb'><button id='rc'>Reconnect</button><button id='rs'>Restart VS Code</button></div>
+  <div id='mb'><button id='rc'>Reconnect</button><button id='rs'>Restart VS Code</button><button id='rl'>View log</button></div>
 </div>
 <div id='toast'></div>
 <button id='tab'><svg class='ic'><use href='#i-u'/></svg></button>
@@ -138,6 +138,7 @@ body.nobar #toast{bottom:calc(20*var(--u))}
   <div class='seg' id='segQ'></div>
   <div class='hint'>Interface size and quality restart VS Code. Balanced and Fast run smoother on weaker phones but look softer.</div>
   <button class='wide' id='brs'>Restart VS Code</button>
+  <button class='wide' id='blog'>View log</button>
 </div>
 
 <div id='bar'>
@@ -218,8 +219,11 @@ function connect() {
 connect();
 $('rc').onclick = () => { ever = false; showMsg('Connecting to VS Code...', false); connect(); };
 const restartApp = () => { sheet(false); showMsg('Restarting VS Code...', false); if (A) { A.restart(); } else { location.reload(); } };
+const viewLog = () => { sheet(false); if (A && A.showLog) A.showLog(); };
 $('rs').onclick = restartApp;
 $('brs').onclick = restartApp;
+$('rl').onclick = viewLog;
+$('blog').onclick = viewLog;
 
 // ---------- keys ----------
 function refresh() {
@@ -319,7 +323,7 @@ for (const id of ['bar', 'sheet']) {
   $(id).addEventListener('mousedown', (e) => e.preventDefault());
   $(id).addEventListener('click', (e) => {
     const b = e.target.closest('button');
-    if (!b || b.closest('.seg') || b.id === 'brs') return;
+    if (!b || b.closest('.seg') || b.id === 'brs' || b.id === 'blog') return;
     buzz();
     act(b);
   });
