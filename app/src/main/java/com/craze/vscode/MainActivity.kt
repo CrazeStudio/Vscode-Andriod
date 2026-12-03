@@ -31,6 +31,7 @@ import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
+import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Locale
@@ -113,6 +114,9 @@ class MainActivity : Activity() {
         }
         @JavascriptInterface fun setMode(v: String) {
             switchMode(v)
+        }
+        @JavascriptInterface fun showLog() {
+            runOnUiThread { showServerLog() }
         }
         @JavascriptInterface fun getClipboard(): String {
             var s = ""
@@ -245,6 +249,20 @@ class MainActivity : Activity() {
         keyBar.visibility = if (web.visibility == View.VISIBLE && mode() == "web" && keysVisible) View.VISIBLE else View.GONE
     }
 
+    /** Shows the last lines of the server log so crashes can be diagnosed on the phone. */
+    fun showServerLog() {
+        val f = File(filesDir, "server.log")
+        val text = if (f.exists()) f.readLines().takeLast(80).joinToString("\n") else ""
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("Server log")
+            .setMessage(if (text.isBlank()) "The log is empty." else text)
+            .setPositiveButton("Close", null)
+            .setNeutralButton("Copy") { _, _ ->
+                getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("log", text))
+            }
+            .show()
+    }
+
     private fun showMenu() {
         val isWeb = mode() == "web"
         val slow = prefs().getBoolean("noseccomp", true)
@@ -252,7 +270,8 @@ class MainActivity : Activity() {
             if (isWeb) "Switch to Desktop mode (real VS Code app)" else "Switch to Fast web mode",
             "Restart VS Code",
             if (slow) "Try the faster engine (restarts)" else "Use compatible engine (if it crashes)",
-            "Show / hide key bar"
+            "Show / hide key bar",
+            "View log"
         )
         AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
             .setTitle("VS Code")
@@ -268,6 +287,7 @@ class MainActivity : Activity() {
                         keysVisible = !keysVisible
                         updateKeyBar()
                     }
+                    4 -> showServerLog()
                 }
             }
             .show()

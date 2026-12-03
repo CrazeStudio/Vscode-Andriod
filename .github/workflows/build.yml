@@ -20,6 +20,19 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Create signing keystore (first run only, committed into the repo)
+        if: github.event_name != 'pull_request'
+        run: |
+          if [ ! -f keystore/vscode.keystore ]; then
+            mkdir -p keystore
+            keytool -genkeypair -keystore keystore/vscode.keystore -storepass vscode-android -keypass vscode-android -alias vscode -keyalg RSA -keysize 2048 -validity 36500 -dname 'CN=VS Code Android, O=CrazeStudio, C=IN'
+            git config user.name 'github-actions'
+            git config user.email 'actions@users.noreply.github.com'
+            git add keystore/vscode.keystore
+            git commit -m 'Add app signing keystore'
+            git push
+          fi
+
       - name: Accept Android SDK licenses (runner already has the SDK)
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
 
@@ -36,7 +49,7 @@ jobs:
       - name: Resolve Ubuntu rootfs URL
         run: bash scripts/resolve-rootfs.sh
 
-      - name: Build debug APK
+      - name: Build APK
         run: gradle assembleDebug --no-daemon --stacktrace
 
       - uses: actions/upload-artifact@v4

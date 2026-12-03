@@ -42,7 +42,11 @@ class VsCodeService : Service() {
         val scale = p.getFloat("ui", 0.8f) * resources.displayMetrics.density * p.getFloat("q", 0.75f)
         val script = if (web) "/opt/start-web.sh" else "/opt/start.sh"
         val log = File(filesDir, "server.log").apply { writeText("") }
-        val pr = Proot.builder(this, script, mapOf("SCALE" to String.format(Locale.US, "%.3f", scale))).start()
+        // The real desktop app (Electron) always uses the safest proot engine; only the web mode may use the faster one.
+        val pr = Proot.builder(
+            this, script, mapOf("SCALE" to String.format(Locale.US, "%.3f", scale)),
+            if (web) null else true
+        ).start()
         proc = pr
         Thread {
             try { pr.inputStream.bufferedReader().forEachLine { log.appendText(it + "\n") } } catch (_: Exception) {}

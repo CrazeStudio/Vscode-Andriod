@@ -31,9 +31,11 @@ dbus-uuidgen --ensure 2>/dev/null || true
 eval "$(dbus-launch --sh-syntax)"
 openbox >/tmp/openbox.log 2>&1 &
 
+# Same flags as the first working build; anything fancier made VS Code crash under proot.
 while true; do
-  /usr/share/code/code --no-sandbox --no-zygote --disable-gpu --disable-dev-shm-usage --enable-low-end-device-mode \
-    --disable-renderer-backgrounding --password-store=basic \
+  echo "[start] launching VS Code (scale $SCALE)"
+  /usr/share/code/code --no-sandbox --disable-gpu --disable-dev-shm-usage --password-store=basic \
     --force-device-scale-factor="$SCALE" --user-data-dir=/root/.vscode-data /root
+  echo "[start] VS Code exited with code $?"
   sleep 2
 done
