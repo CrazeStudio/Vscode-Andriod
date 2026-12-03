@@ -1,6 +1,6 @@
 <!doctype html>
 <html><head><meta charset='utf-8'>
-<title>VSCodium</title>
+<title>VS Code</title>
 <script>
 // Make 1 CSS px == 1 physical screen px (x quality) so the remote desktop is rendered pixel-perfect, not upscaled.
 (function () {
@@ -16,15 +16,9 @@
     var v = vp();
     var m = document.querySelector('meta[name=viewport]');
     if (!m) { m = document.createElement('meta'); m.name = 'viewport'; document.head.appendChild(m); }
-    var content = A ? v.c : 'width=device-width,initial-scale=1';
-    if (m.content !== content) m.content = content;
-    var unit = (A ? v.u : 1) + 'px';
-    if (document.documentElement.style.getPropertyValue('--u') !== unit) {
-      document.documentElement.style.setProperty('--u', unit);
-    }
+    m.content = A ? v.c : 'width=device-width,initial-scale=1';
+    document.documentElement.style.setProperty('--u', (A ? v.u : 1) + 'px');
   };
-  window.addEventListener('resize', function () { requestAnimationFrame(window.applyViewport); });
-  window.addEventListener('orientationchange', function () { setTimeout(window.applyViewport, 100); });
   window.applyViewport();
 })();
 </script>
@@ -111,8 +105,8 @@ body.nobar #toast{bottom:calc(20*var(--u))}
 <div id='msg'>
   <div class='badge'>&lt;/&gt;</div>
   <div class='spin'></div>
-  <div id='mt'>Connecting to VSCodium...</div>
-  <div id='mb'><button id='rc'>Reconnect</button><button id='rs'>Restart VSCodium</button></div>
+  <div id='mt'>Connecting to VS Code...</div>
+  <div id='mb'><button id='rc'>Reconnect</button><button id='rs'>Restart VS Code</button></div>
 </div>
 <div id='toast'></div>
 <button id='tab'><svg class='ic'><use href='#i-u'/></svg></button>
@@ -120,8 +114,7 @@ body.nobar #toast{bottom:calc(20*var(--u))}
 <div id='back'></div>
 <div id='sheet'>
   <div class='grid'>
-    <button data-c='ctrl+p'><svg class='ic'><use href='#i-open'/></svg><span>Quick Open</span></button>
-    <button data-c='ctrl+k,ctrl+o'><svg class='ic'><use href='#i-open'/></svg><span>Open Folder</span></button>
+    <button data-c='ctrl+p'><svg class='ic'><use href='#i-open'/></svg><span>Open file</span></button>
     <button data-c='ctrl+b'><svg class='ic'><use href='#i-side'/></svg><span>Sidebar</span></button>
     <button data-c='ctrl+`'><svg class='ic'><use href='#i-term'/></svg><span>Terminal</span></button>
     <button data-c='ctrl+f'><svg class='ic'><use href='#i-find'/></svg><span>Find</span></button>
@@ -134,14 +127,17 @@ body.nobar #toast{bottom:calc(20*var(--u))}
     <button id='brt'><svg class='ic'><use href='#i-mouse'/></svg><span>Right-click</span></button>
     <button id='bhide'><svg class='ic'><use href='#i-hide'/></svg><span>Hide bar</span></button>
   </div>
+  <div class='lbl'>Mode</div>
+  <div class='seg' id='segEng'></div>
+  <div class='hint'>Fast web mode is much quicker and fits every screen. Desktop mode is the real VS Code app, but heavier.</div>
   <div class='lbl'>Touch</div>
   <div class='seg' id='segMode'></div>
   <div class='lbl'>Interface size</div>
   <div class='seg' id='segUi'></div>
   <div class='lbl'>Quality</div>
   <div class='seg' id='segQ'></div>
-  <div class='hint'>Use Open Folder to choose a project. Phone shared storage is /sdcard. Interface size and quality restart VSCodium; Balanced and Fast run smoother on weaker phones but look softer.</div>
-  <button class='wide' id='brs'>Restart VSCodium</button>
+  <div class='hint'>Interface size and quality restart VS Code. Balanced and Fast run smoother on weaker phones but look softer.</div>
+  <button class='wide' id='brs'>Restart VS Code</button>
 </div>
 
 <div id='bar'>
@@ -206,11 +202,12 @@ function sheet(open) {
 function connect() {
   rfb = new RFB(scr, url);
   rfb.resizeSession = true;
-  rfb.scaleViewport = false;
+  // fallback: if the server cannot resize, scale the whole desktop to fit so nothing is ever cut off
+  rfb.scaleViewport = true;
   rfb.clipViewport = false;
   rfb.focusOnClick = false;
   rfb.showDotCursor = false;
-  rfb.qualityLevel = 8;
+  rfb.qualityLevel = 7;
   rfb.compressionLevel = 2;
   rfb.addEventListener('connect', () => { ever = true; $('msg').style.display = 'none'; kb.focus(); });
   rfb.addEventListener('disconnect', () => {
@@ -219,8 +216,8 @@ function connect() {
   rfb.addEventListener('clipboard', (e) => { if (A && A.setClipboard) A.setClipboard(e.detail.text); });
 }
 connect();
-$('rc').onclick = () => { ever = false; showMsg('Connecting to VSCodium...', false); connect(); };
-const restartApp = () => { sheet(false); showMsg('Restarting VSCodium...', false); if (A) { A.restart(); } else { location.reload(); } };
+$('rc').onclick = () => { ever = false; showMsg('Connecting to VS Code...', false); connect(); };
+const restartApp = () => { sheet(false); showMsg('Restarting VS Code...', false); if (A) { A.restart(); } else { location.reload(); } };
 $('rs').onclick = restartApp;
 $('brs').onclick = restartApp;
 
@@ -243,21 +240,16 @@ function pressMods(sym, c, a, s) {
 function clearSticky() { for (const k in mod) mod[k][1] = false; refresh(); }
 function press(sym) { pressMods(sym, mod.ctrl[1], mod.alt[1], mod.shift[1]); clearSticky(); }
 function combo(c) {
-  const sequence = c.split(',').map((step) => step.trim());
-  const send = (index) => {
-    const parts = sequence[index].split('+');
-    let key = parts.pop();
-    parts.forEach((p) => { mod[p][1] = true; });
-    if (mod.shift[1]) key = key.toUpperCase();
-    press(key.codePointAt(0));
-    if (index + 1 < sequence.length) setTimeout(() => send(index + 1), 120);
-  };
-  if (sequence.length) send(0);
+  const parts = c.split('+');
+  let key = parts.pop();
+  parts.forEach((p) => { mod[p][1] = true; });
+  if (mod.shift[1]) key = key.toUpperCase();
+  press(key.codePointAt(0));
 }
 
 // ---------- settings sheet ----------
 let ui = A ? A.getUi() : 0.8;
-let q = A ? A.getQ() : 1.0;
+let q = A ? A.getQ() : 0.75;
 function seg(id, opts, isOn, pick) {
   const el = $(id);
   el.innerHTML = '';
@@ -275,6 +267,10 @@ function setMode(m) {
   seg('segMode', [['scroll', 'Drag scrolls'], ['select', 'Drag selects']], (v) => v === mode, (v) => { setMode(v); toast(v === 'scroll' ? 'Drag scrolls. Long-press then drag selects.' : 'Drag selects. Two fingers scroll.'); });
 }
 function drawSettings() {
+  seg('segEng', [['web', 'Fast web'], ['desktop', 'Desktop']], (v) => v === 'desktop', (v) => {
+    if (v === 'desktop') return;
+    if (A) { sheet(false); showMsg('Switching to Fast web mode...', false); A.setMode(v); }
+  });
   seg('segUi', UIS.map((v) => [v, Math.round(v * 100) + '%']), (v) => Math.abs(v - ui) < 0.01, (v) => {
     if (Math.abs(v - ui) < 0.01) return;
     ui = v;
