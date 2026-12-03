@@ -16,12 +16,15 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
@@ -152,7 +155,17 @@ class MainActivity : Activity() {
         background = rounded(keyBg, 10)
         setPadding(dp(14), 0, dp(14), 0)
         minWidth = dp(44)
-        setOnClickListener { action() }
+        setOnTouchListener { v, e ->
+            when (e.action) {
+                MotionEvent.ACTION_DOWN -> v.alpha = 0.6f
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> v.alpha = 1f
+            }
+            false
+        }
+        setOnClickListener {
+            performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            action()
+        }
     }
 
     private fun modKey(name: String, label: String): TextView {
@@ -249,6 +262,23 @@ class MainActivity : Activity() {
         keyBar.visibility = if (web.visibility == View.VISIBLE && mode() == "web" && keysVisible) View.VISIBLE else View.GONE
     }
 
+    /** Web text size only applies to Fast web mode; the desktop view draws its own pixels. */
+    private fun applyTextZoom() {
+        web.settings.textZoom = if (mode() == "web") prefs().getInt("tz", 100) else 100
+    }
+
+    private fun pickTextSize() {
+        val opts = intArrayOf(80, 90, 100, 110, 125, 150, 175)
+        val labels = Array(opts.size) { "${opts[it]}%" }
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("Text size")
+            .setItems(labels) { _, i ->
+                prefs().edit().putInt("tz", opts[i]).apply()
+                applyTextZoom()
+            }
+            .show()
+    }
+
     /** Shows the last lines of the server log so crashes can be diagnosed on the phone. */
     fun showServerLog() {
         val f = File(filesDir, "server.log")
@@ -266,28 +296,31 @@ class MainActivity : Activity() {
     private fun showMenu() {
         val isWeb = mode() == "web"
         val slow = prefs().getBoolean("noseccomp", true)
+        val ver = try { packageManager.getPackageInfo(packageName, 0).versionName } catch (e: Exception) { "" }
         val items = arrayOf(
             if (isWeb) "Switch to Desktop mode (real VS Code app)" else "Switch to Fast web mode",
             "Restart VS Code",
+            "Text size (${prefs().getInt("tz", 100)}%)",
             if (slow) "Try the faster engine (restarts)" else "Use compatible engine (if it crashes)",
             "Show / hide key bar",
             "View log"
         )
         AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-            .setTitle("VS Code")
+            .setTitle("VS Code for Android v$ver")
             .setItems(items) { _, i ->
                 when (i) {
                     0 -> switchMode(if (isWeb) "desktop" else "web")
                     1 -> restart()
-                    2 -> {
+                    2 -> pickTextSize()
+                    3 -> {
                         prefs().edit().putBoolean("noseccomp", !slow).apply()
                         restart()
                     }
-                    3 -> {
+                    4 -> {
                         keysVisible = !keysVisible
                         updateKeyBar()
                     }
-                    4 -> showServerLog()
+                    5 -> showServerLog()
                 }
             }
             .show()
@@ -312,7 +345,16 @@ class MainActivity : Activity() {
             settings.useWideViewPort = true
             settings.loadWithOverviewMode = false
             settings.setSupportZoom(false)
-            webViewClient = WebViewClient()
+            settings.allowFileAccess = false
+            // links to other sites open in the browser instead of replacing the editor
+            webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean {
+                    val host = r.url.host
+                    if (host == "127.0.0.1" || host == "localhost") return false
+                    try { startActivity(Intent(Intent.ACTION_VIEW, r.url)) } catch (e: Exception) { }
+                    return true
+                }
+            }
             webChromeClient = WebChromeClient()
             addJavascriptInterface(Bridge(), "Android")
         }
@@ -345,7 +387,7 @@ class MainActivity : Activity() {
             addView(title, LinearLayout.LayoutParams(wrap, wrap).apply { topMargin = dp(12) })
         }
         stepText = TextView(this).apply {
-            text = "Preparing..."
+            text = "Starting..."
             setTextColor(Color.parseColor("#CCCCCC"))
             textSize = 15f
             gravity = Gravity.CENTER
@@ -363,13 +405,13 @@ class MainActivity : Activity() {
             gravity = Gravity.END
         }
 
-        // requirements: time, download size, storage needed, free space on this phone
+        // requirements for the first (Fast web mode) setup: time, download, storage, free space on this phone
         val freeGb = filesDir.usableSpace / 1_000_000_000.0
-        val enough = freeGb >= 2.5
+        val enough = freeGb >= 1.5
         val chips = listOf(
-            chip("~15 min", "Time"),
-            chip("~550 MB", "Download"),
-            chip("~2.5 GB", "Storage"),
+            chip("~8 min", "Time"),
+            chip("~250 MB", "Download"),
+            chip("~1.2 GB", "Storage"),
             chip(String.format(Locale.US, "%.1f GB", freeGb), "Free now", if (enough) green else red)
         )
         val infoRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -385,7 +427,7 @@ class MainActivity : Activity() {
             typeface = Typeface.MONOSPACE
             setTextIsSelectable(true)
             if (!enough) {
-                text = "Low storage: about 2.5 GB free is recommended, you have " +
+                text = "Low storage: about 1.5 GB free is recommended, you have " +
                     String.format(Locale.US, "%.1f", freeGb) + " GB.\n"
             }
         }
@@ -409,7 +451,7 @@ class MainActivity : Activity() {
             }
         }
         val footer = TextView(this).apply {
-            text = "One-time setup. Use Wi-Fi and keep the app open. Figures are estimates."
+            text = "One-time setup. Use Wi-Fi and keep the app open. Desktop mode adds about 500 MB when you first switch to it. Figures are estimates."
             setTextColor(Color.parseColor("#777777"))
             textSize = 11f
             gravity = Gravity.CENTER
@@ -440,6 +482,22 @@ class MainActivity : Activity() {
             arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE), 1
         )
         Thread { boot() }.start()
+    }
+
+    /** If Android stopped the editor while the app was in the background, bring it back. */
+    override fun onResume() {
+        super.onResume()
+        if (!::web.isInitialized || web.visibility != View.VISIBLE) return
+        Thread {
+            var up = false
+            repeat(3) {
+                if (!up) {
+                    up = isUp()
+                    if (!up) Thread.sleep(700)
+                }
+            }
+            if (!up) runOnUiThread { restart() }
+        }.start()
     }
 
     /** Lifts the editor above the soft keyboard (works with the hidden navigation bar). */
@@ -503,9 +561,9 @@ class MainActivity : Activity() {
             s.startsWith("Extracting") -> stage("Unpacking system files", 26f, 32f)
             s.startsWith("First-time setup") -> stage("Preparing installer", 33f, 35f)
             s.startsWith("== apt update") -> stage("Updating package lists", 36f, 44f)
-            s.startsWith("== base packages") -> stage("Installing desktop components", 45f, 70f)
-            s.startsWith("== VS Code") -> stage("Installing VS Code", 71f, 88f)
-            s.startsWith("== code-server") -> stage("Installing fast web mode", 89f, 96f)
+            s.startsWith("== base packages") -> stage("Installing tools", 45f, 70f)
+            s.startsWith("== VS Code") -> stage("Installing VS Code desktop", 71f, 96f)
+            s.startsWith("== code-server") -> stage("Installing fast web mode", 71f, 96f)
             s.startsWith("== setup complete") -> stage("Starting VS Code", 97f, 99f)
         }
         val t = s.trim()
@@ -551,19 +609,23 @@ class MainActivity : Activity() {
         log(if (ok) "Faster engine enabled" else "Using the compatible engine")
     }
 
-    private fun ensureMode() {
-        if (mode() == "web" && !Installer.hasWeb(this)) {
-            log("Fast web mode could not be installed, using Desktop mode.")
-            prefs().edit().putString("mode", "desktop").apply()
+    /** Installs only what the chosen mode needs; Desktop pieces are fetched the first time you switch to it. */
+    private fun ensureInstalled() {
+        if (mode() == "web") {
+            if (!Installer.hasWeb(this)) runSetup("web")
+            if (!Installer.hasWeb(this)) {
+                log("Fast web mode could not be installed, using Desktop mode.")
+                prefs().edit().putString("mode", "desktop").apply()
+            }
         }
+        if (mode() == "desktop" && !Installer.hasDesktop(this)) runSetup("desktop")
     }
 
     private fun boot() {
         try {
             Installer.prepare(this) { log(it) }
             probeSeccomp()
-            if (!Installer.ready(this) || (mode() == "web" && !Installer.hasWeb(this))) runSetup()
-            ensureMode()
+            ensureInstalled()
             startServer()
             waitServer()
         } catch (e: Exception) {
@@ -571,12 +633,13 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun runSetup() {
-        log("First-time setup: installing VS Code (10-20 min, needs internet)...")
-        val p = Proot.builder(this, "/opt/setup.sh").start()
+    private fun runSetup(part: String) {
+        log("First-time setup: installing the $part components (needs internet)...")
+        val p = Proot.builder(this, "/opt/setup.sh", mapOf("PART" to part), null).start()
         p.inputStream.bufferedReader().forEachLine { log(it) }
         val rc = p.waitFor()
-        check(Installer.ready(this)) { "Setup did not finish (exit $rc). Check your connection, then tap Retry." }
+        val ok = if (part == "web") Installer.hasWeb(this) else Installer.hasDesktop(this)
+        if (!ok && part == "desktop") throw IllegalStateException("Setup did not finish (exit $rc). Check your connection, then tap Retry.")
     }
 
     private fun startServer() {
@@ -594,31 +657,33 @@ class MainActivity : Activity() {
 
     private fun waitServer() {
         stage("Starting VS Code", 97f, 99f)
-        repeat(180) {
+        repeat(600) {
             if (isUp()) {
                 val target = if (mode() == "web") webUrl else pageUrl
                 runOnUiThread {
                     setPct(100f)
                     holder.visibility = View.GONE
                     web.visibility = View.VISIBLE
+                    applyTextZoom()
                     immersive()
                     web.loadUrl(target)
                     updateKeyBar()
                 }
                 return
             }
-            Thread.sleep(1000)
+            Thread.sleep(300)
         }
         if (mode() == "web") {
             log("Fast web mode did not start, switching to Desktop mode.")
             prefs().edit().putString("mode", "desktop").apply()
             stopService(Intent(this, VsCodeService::class.java))
             Thread.sleep(2000)
+            ensureInstalled()
             startServer()
             waitServer()
             return
         }
-        showError("Server did not start. See files/server.log")
+        showError("Server did not start. Open the menu and tap View log.")
     }
 
     fun switchMode(m: String) {
@@ -636,8 +701,7 @@ class MainActivity : Activity() {
             try {
                 stopService(Intent(this, VsCodeService::class.java))
                 Thread.sleep(1500)
-                if (m == "web" && !Installer.hasWeb(this)) runSetup()
-                ensureMode()
+                ensureInstalled()
                 startServer()
                 waitServer()
             } catch (e: Exception) {

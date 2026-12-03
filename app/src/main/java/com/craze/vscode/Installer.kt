@@ -9,17 +9,14 @@ object Installer {
     const val PORT = 6080
     const val WEB_PORT = 8081
 
-    /** Bump when setup.sh gains new packages so existing installs update themselves. */
-    const val SETUP_VERSION = "3"
-
     fun rootfs(c: Context) = File(c.filesDir, "rootfs")
 
-    fun ready(c: Context): Boolean {
-        val f = File(rootfs(c), "opt/.vscode_ready")
-        return f.exists() && f.readText().trim() == SETUP_VERSION
-    }
-
+    /** Fast web mode (code-server) is installed. */
     fun hasWeb(c: Context) = File(rootfs(c), "usr/bin/code-server").exists()
+
+    /** Desktop mode (real VS Code + VNC display) is installed. */
+    fun hasDesktop(c: Context) =
+        File(rootfs(c), "usr/share/code/code").exists() && File(rootfs(c), "usr/bin/Xtigervnc").exists()
 
     private fun asset(c: Context, name: String) = c.assets.open(name).bufferedReader().use { it.readText() }
 

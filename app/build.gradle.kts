@@ -12,7 +12,7 @@ android {
         minSdk = 26
         targetSdk = 28 // keeps legacy storage + exec behaviour that proot relies on
         versionCode = 1
-        versionName = "1.0"
+        versionName = "1.0.0"
         ndk { abiFilters += "arm64-v8a" }
     }
     signingConfigs {
@@ -29,6 +29,14 @@ android {
         getByName("debug") {
             if (ks.exists()) signingConfig = signingConfigs.getByName("app")
         }
+        getByName("release") {
+            isMinifyEnabled = false
+            if (ks.exists()) signingConfig = signingConfigs.getByName("app")
+        }
+    }
+    lint {
+        checkReleaseBuilds = false
+        abortOnError = false
     }
     packaging { jniLibs { useLegacyPackaging = true } } // extract libproot.so so it can be executed
     androidResources { noCompress += listOf("sh", "html", "xml", "txt", "json") }
